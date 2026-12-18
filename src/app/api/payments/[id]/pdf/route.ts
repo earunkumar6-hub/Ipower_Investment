@@ -26,9 +26,8 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   const cash = denominationText(p.denominations);
   const several = p.kind !== "Customer"; // combined / bill group: lines under different customers
   const items = await db.renewalItem.findMany({ where: { id: { in: p.receipts.map((r) => r.renewalItemId).filter((x): x is string => !!x) } } });
-  // The bills this one receipt pays (#45): bill no., policy, due and amount – the lines' own numbers are not printed.
+  // The bills this one receipt pays (#45): policy, due and amount – neither the lines' own numbers nor bill numbers are printed.
   const lines = p.receipts.map((r) => `<tr>
-      <td>${esc(items.find((i) => i.id === r.renewalItemId)?.billNo ?? "—")}</td>
       ${several ? `<td>${esc(r.customer.name)}</td>` : ""}
       <td>${esc(r.policy ? `${r.policy.partner} ${r.policy.productName} · ${r.policy.policyNumber}` : r.notes ?? "")}</td>
       <td>${esc(dueLabel(r, items))}</td>
@@ -52,9 +51,9 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
       <tr><th>Received by</th><td>${esc(receivedBy?.name ?? "—")}</td></tr>
     </table>
     <table>
-      <thead><tr><th>Bill no.</th>${several ? "<th>Customer</th>" : ""}<th>Towards</th><th>Due</th><th class="num">Amount</th></tr></thead>
+      <thead><tr>${several ? "<th>Customer</th>" : ""}<th>Towards</th><th>Due</th><th class="num">Amount</th></tr></thead>
       <tbody>${lines}</tbody>
-      <tfoot><tr class="total"><td colspan="${several ? 5 : 4}">Total</td><td class="num">${esc(fmtINR(p.amount))}</td></tr></tfoot>
+      <tfoot><tr class="total"><td colspan="${several ? 3 : 2}">Total</td><td class="num">${esc(fmtINR(p.amount))}</td></tr></tfoot>
     </table>
     <p class="muted" style="margin-top:24px">Premiums and deposits are collected on behalf of the insurer or post office. This is a computer-generated receipt.</p>
   </body></html>`;

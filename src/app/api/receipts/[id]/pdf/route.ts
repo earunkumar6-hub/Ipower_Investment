@@ -12,7 +12,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   const user = await getSessionUser();
   if (!user || !hasPermission(user.role, "Receipt.View")) return new Response("Not allowed", { status: 403 });
   const { id } = await params;
-  const r = await db.receipt.findFirst({ where: { id, tenantId: user.tenantId }, include: { customer: true, policy: true, renewalItems: { select: { billNo: true } } } });
+  const r = await db.receipt.findFirst({ where: { id, tenantId: user.tenantId }, include: { customer: true, policy: true } });
   if (!r || !(seesAllRecords(user.role) || r.createdById === user.id || canWorkOn(user, r.customer.ownerId))) {
     return new Response("Not found", { status: 404 });
   }
@@ -34,7 +34,6 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
       <tr><th style="width:30%">Received from</th><td>${esc(r.customer.name)} · ${esc(r.customer.mobile)}</td></tr>
       <tr><th>Towards</th><td>${esc(forText)}${r.ownerPaid ? " (instalment paid earlier at the post office)" : ""}</td></tr>
       <tr><th>Amount</th><td><b>${esc(fmtINR(r.amount))}</b></td></tr>
-      ${r.renewalItems[0] ? `<tr><th>Bill no.</th><td>${esc(r.renewalItems[0].billNo)}</td></tr>` : ""}
       <tr><th>Mode</th><td>${esc(modeText(r))}</td></tr>
       ${cash ? `<tr><th>Cash denomination</th><td>${esc(cash)}</td></tr>` : ""}
       <tr><th>Bill date</th><td>${esc(fmtDate(r.receiptDate))}${istDate(r.createdAt).getTime() === r.receiptDate.getTime() ? `, ${esc(fmtTime(r.createdAt))}` : ""}</td></tr>
