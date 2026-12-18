@@ -1,6 +1,59 @@
 # IPower Investments – Install on a client machine
 
-The client gets ready-built Docker images. No source code, no Node.js and no internet are needed.
+There are two ways to install. **Part C (from GitHub)** builds the app on the client machine from the repository.
+**Parts A + B (package)** use ready-built Docker images on a USB drive: no source code, no Node.js, no internet.
+
+## Part C – Install from GitHub (client machine)
+
+Needs internet for the first build only (about 5–15 minutes).
+
+### Requirements
+- Windows 10/11 64-bit on an **Intel/AMD (x64)** CPU, virtualization enabled in BIOS, WSL2 and Docker Desktop installed
+- [Git for Windows](https://git-scm.com/download/win)
+- 8 GB RAM or more, 15 GB free disk space, port 3000 free
+
+### Steps
+1. Start Docker Desktop and wait until it shows "Engine running".
+2. Open PowerShell and get the code:
+   ```powershell
+   cd C:\
+   git clone https://github.com/earunkumar6-hub/Ipower_Investment.git IPower
+   cd C:\IPower\deploy
+   ```
+3. Create the settings file:
+   ```powershell
+   Copy-Item .env.example .env
+   notepad .env
+   ```
+   - `BETTER_AUTH_SECRET`: any long random text (sign-in sessions). Make one with
+     `$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)`
+   - `DATA_ENCRYPTION_KEY`: a second value made the same way. It is used **only for bank account numbers** saved in
+     Settings / Products. Aadhaar and PAN are stored and shown in full and need no key. Keep the key and never change
+     it once bank accounts are saved.
+   - **Demo / training:** leave `INSTALL_MODE="demo"` (sample customers; logins `arun`, `divya`, `admin`,
+     `superadmin`, password `demo1234`).
+   - **Real business:** set `INSTALL_MODE="live"`, `SETUP_OWNER_NAME`, `SETUP_OWNER_USERNAME`, `SETUP_OWNER_PASSWORD`
+     (single quotes, 8+ characters), optional `SETUP_CASH_OPENING` / `SETUP_WALLET_OPENING`, and your own
+     `POSTGRES_PASSWORD` (letters and digits). These are read **once**, on the first start.
+4. Build and start (the first build is slow; later starts take seconds):
+   ```powershell
+   docker compose -f docker-compose.source.yml up -d --build
+   ```
+5. Open http://localhost:3000. Live installs: sign in with the owner login, then clear `SETUP_OWNER_PASSWORD=''` in `.env`.
+6. Docker Desktop → Settings → General → tick **Start Docker Desktop when you sign in** (the app restarts after a reboot).
+7. Other PCs on the office network: same as "Open from other PCs" below, but use `docker compose -f docker-compose.source.yml up -d` after editing `.env`.
+
+### Updating (GitHub install)
+```powershell
+cd C:\IPower
+git pull
+cd deploy
+docker compose -f docker-compose.source.yml up -d --build
+```
+Database changes are applied automatically on start; existing data is kept. Keep `deploy\.env`.
+
+Everyday commands, backup and "never run `down -v`" below work the same: add `-f docker-compose.source.yml` to each
+`docker compose` command, run from `C:\IPower\deploy`.
 
 ## Part A – Prepare the package (developer machine, in `app/`)
 
@@ -46,7 +99,7 @@ IPower_package\
    docker load -i ipower-crm.tar
    docker load -i postgres16.tar
    ```
-4. Create `.env` and set the two keys (**this step switches on Aadhaar / PAN / bank encryption**):
+4. Create `.env` and set the two keys (the second key encrypts **bank account numbers**; Aadhaar and PAN are stored in full):
    1. Copy `.env.example` to `.env` in the same folder:
       ```powershell
       Copy-Item .env.example .env
@@ -56,7 +109,7 @@ IPower_package\
       $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)
       ```
    3. Open `.env` in Notepad. Paste the first value as `BETTER_AUTH_SECRET="..."` (sign-in sessions) and the
-      second as `DATA_ENCRYPTION_KEY="..."` (Aadhaar, PAN and bank details). Keep the double quotes; no spaces.
+      second as `DATA_ENCRYPTION_KEY="..."` (bank account numbers). Keep the double quotes; no spaces.
       Never reuse the developer's keys or another client's keys.
    4. Choose the kind of install in the same file:
       - **Demo / training:** leave `INSTALL_MODE="demo"`. Sample customers and four sample logins are loaded.
@@ -65,7 +118,7 @@ IPower_package\
         **single** quotes). Optionally set the first-day balances `SETUP_CASH_OPENING` and `SETUP_WALLET_OPENING`
         (rupees, e.g. `12000.50`). Set `POSTGRES_PASSWORD` to letters and digits of your own. These are read
         **once**, on the first start; the database password can never be changed afterwards.
-   5. Save the file. Copy `.env` to a safe place outside this PC (see "Aadhaar, PAN and bank details" below).
+   5. Save the file. Copy `.env` to a safe place outside this PC (see "Bank account numbers – encryption" below).
 
    After editing `.env` at any later time, apply it with `docker compose up -d` (a plain restart or reboot does
    not reread `.env`).
@@ -91,52 +144,30 @@ IPower_package\
    ```
 4. On the other PC open `http://192.168.1.20:3000`.
 
-## Aadhaar, PAN and bank details – encryption
+## Bank account numbers – encryption
 
 ### What the app does
-- Full Aadhaar and PAN numbers and bank account numbers are encrypted with **AES-256-GCM** before they are written
-  to the database. The key is `DATA_ENCRYPTION_KEY` in `.env`; it is never stored in the database.
-- Screens, the change log, PDFs and Excel downloads show only masked forms: the last 4 digits of Aadhaar,
-  `ABCxxxxx4M` for PAN, `••1234` for accounts.
-- A keyed fingerprint of each Aadhaar / PAN (made with the same key) lets the app refuse a number that already
-  belongs to another customer, without storing the number in clear.
-- Nothing is switched on in the app itself: encryption is on as soon as a valid key is in `.env` (step 4).
+- **Aadhaar and PAN** are stored and shown in full (owner decision, 24 Nov 2026) and may repeat across customers.
+  They need no key.
+- **Bank account numbers** (company accounts in Settings → Bank accounts and wallets, and product bank details) are
+  encrypted with **AES-256-GCM** before they are saved. The key is `DATA_ENCRYPTION_KEY` in `.env`; it is never
+  stored in the database. They can't be saved while the key is missing or still `change-me`.
+- Screens, PDFs and downloads show only the last 4 digits of a bank account (`••1234`).
 
-### Check that encryption is on (do this before entering real customers)
-1. Look at the start-up log. No line starting with `!!! DATA_ENCRYPTION_KEY` means the key is accepted:
-   ```powershell
-   docker compose logs app | Select-String "DATA_ENCRYPTION_KEY"
-   ```
-   No output = good. If the warning shows, the key is missing, still `change-me` or not a 32-byte base64 value:
-   repeat step 4, then `docker compose up -d`.
-2. Save a number through the screen. Open a customer → **Add Aadhaar / PAN** (or a proposal's Account holders
-   panel), tick **Customer consent taken**, type the numbers and save. The app only accepts:
-   - Aadhaar: 12 digits, not starting with 0 or 1, with the correct last (check) digit.
-   - PAN: 5 letters, 4 digits, 1 letter (e.g. `ABCDE1234F`).
-   The page should now show only the masked forms.
-3. Confirm what was stored in the database:
-   ```powershell
-   'select "aadhaarLast4", left("aadhaarEnc", 12) as aadhaar_stored, "panMasked", left("panEnc", 12) as pan_stored from "Customer" where "aadhaarEnc" is not null or "panEnc" is not null limit 5;' | docker compose exec -T postgres psql -U flcrm -d flcrm
-   ```
-   `aadhaar_stored` and `pan_stored` must start with `v1:` followed by random-looking text. The full number
-   must not appear anywhere in the row.
+### Check the key is accepted
+```powershell
+docker compose logs app | Select-String "DATA_ENCRYPTION_KEY"
+```
+No output = good. If a `!!! DATA_ENCRYPTION_KEY` warning shows, the key is missing, still `change-me` or not a
+32-byte base64 value: fix it in `.env`, then run `docker compose up -d` again.
 
 ### Keep the key safe
-- Without `DATA_ENCRYPTION_KEY`, saved Aadhaar, PAN and bank account numbers **cannot be read again by anyone**.
-  A database backup is useless for these fields without the key.
-- Keep two copies of `.env` away from this PC (for example a USB drive held by the owner and a sealed printout).
-  Do not email it or put it in a shared folder, and store it separately from the database backups.
-- **Never change the key once real data is saved.** There is no re-encryption tool: with a new key the old
-  numbers can't be read and the duplicate check stops matching them.
-- Moving to a new PC: restore the database backup **and** copy the same `.env`.
-
-### Limits to know
-- Photos / scans of Aadhaar and PAN cards attached to a customer are kept as ordinary files in the app's
-  storage volume – the app does not encrypt them (they are limited to a JPG of 50 KB and opened only by signed-in
-  staff allowed to see that customer). Turn on Windows BitLocker on the PC's drive to protect these files and
-  the database if the PC is stolen.
-- Customers saved by a version older than this feature have only the masked values; the full number is
-  encrypted when staff enter it again.
+- Without `DATA_ENCRYPTION_KEY`, saved bank account numbers **cannot be read again by anyone**, and a database backup
+  is useless for them. Keep two copies of `.env` away from this PC and store them separately from the backups.
+- **Never change the key once bank accounts are saved.** Moving to a new PC: restore the database backup **and**
+  copy the same `.env`.
+- Photos / scans attached to a customer are ordinary files in the app's storage volume (not encrypted). Turn on
+  Windows BitLocker on the PC's drive to protect them and the database if the PC is stolen.
 
 ## Everyday commands (in `C:\IPower`)
 
@@ -163,7 +194,7 @@ docker compose exec postgres pg_dump -U flcrm -Fc -f /tmp/flcrm.dump flcrm
 docker compose cp postgres:/tmp/flcrm.dump .\flcrm.dump
 docker compose cp app:/app/storage .\storage-backup
 ```
-Keep a copy of `.env` with every backup set, in a separate place: the dump holds Aadhaar, PAN and bank details
-only in encrypted form.
+Keep a copy of `.env` with every backup set, in a separate place: the dump holds bank account numbers only in
+encrypted form (Aadhaar and PAN are in it in full).
 
 **Never run `docker compose down -v`** – `-v` deletes all data.
