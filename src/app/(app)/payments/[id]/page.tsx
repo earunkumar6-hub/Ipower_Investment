@@ -74,13 +74,12 @@ export default async function PaymentPage({ params }: { params: Promise<{ id: st
           <h3 className="mt-4 mb-1 text-sm font-medium">Dues paid ({p.receipts.length})</h3>
           <Table>
             <TableHeader>
-              <TableRow><TableHead>Line</TableHead><TableHead>Bill</TableHead>{several && <TableHead>Customer</TableHead>}<TableHead>Policy / account</TableHead><TableHead>Due</TableHead><TableHead className="text-right">Amount</TableHead><TableHead>RD status</TableHead></TableRow>
+              <TableRow><TableHead>Line</TableHead>{several && <TableHead>Customer</TableHead>}<TableHead>Policy / account</TableHead><TableHead>Due</TableHead><TableHead className="text-right">Amount</TableHead><TableHead>RD status</TableHead></TableRow>
             </TableHeader>
             <TableBody>
               {p.receipts.map((r) => (
                 <TableRow key={r.id} className={cn(r.status === "Cancelled" && "text-muted-foreground")}>
                   <TableCell><Link href={`/receipts/${r.id}`} className="text-brand-700 hover:underline">{r.receiptNo}</Link></TableCell>
-                  <TableCell className="text-muted-foreground">{items.find((i) => i.id === r.renewalItemId)?.billNo ?? "—"}</TableCell>
                   {several && <TableCell><Link href={`/customers/${r.customer.id}`} className="hover:underline">{r.customer.name}</Link></TableCell>}
                   <TableCell>{r.policy ? `${r.policy.partner} ${r.policy.productName} · ${r.policy.policyNumber}` : "—"}</TableCell>
                   <TableCell>{dueLabel(r, items)}</TableCell>
