@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { isoToDmy } from "@/lib/dates";
+import { NOMINEE_RELATIONS } from "@/lib/nominee";
 import { BANK_FIELDS, fmtTenure, isHealthCover, isPostal, isPostalInvestmentType, needsSipDay, payModeLabel, PRODUCT_TYPE_LABEL, SIP_DAYS, sipDateLabel, type BankField } from "@/lib/products";
 import { addProductDirect } from "../../actions";
 
@@ -48,6 +49,7 @@ export function AddProductForm({ customerId, customerName, products, today }: { 
   const [startDate, setStartDate] = useState(today);
   const [term, setTerm] = useState("");
   const [frequency, setFrequency] = useState("");
+  const [nomineeRelation, setNomineeRelation] = useState("");
   const product = products.find((p) => p.id === productId);
   const scheme = product?.schemes.find((s) => s.id === schemeId);
   const termMonths = scheme?.tenureMonths ?? (term ? Math.round(Number(term) * 12) : null);
@@ -93,6 +95,7 @@ export function AddProductForm({ customerId, customerName, products, today }: { 
       ["Interest rate", rate ? `${rate}%` : ""],
       ["Premium paying term", get("premiumPayingTerm") && `${get("premiumPayingTerm")} years`],
       ["Nominee", get("nominee")],
+      ["Nominee relationship", get("nomineeRelation") === "Other" ? get("nomineeRelationOther") : get("nomineeRelation")],
       ...(product.bankDetailsRequired ? [["Bank", [get("bank_bank"), get("bank_branch"), get("bank_ifsc"), get("bank_micr") && `MICR ${get("bank_micr")}`, get("bank_accountType"), get("bank_accountNo") && `A/c ••${get("bank_accountNo").slice(-4)}`].filter(Boolean).join(" · ")] as SummaryRow] : []),
       ...product.customFields.map((f): SummaryRow => [f.label, get(`cf_${f.id}`)]),
     ];
@@ -169,6 +172,17 @@ export function AddProductForm({ customerId, customerName, products, today }: { 
             {postal && <Field label="Holder CIF (given by the post office)" name="firstHolderCif" error={err.firstHolderCif}><Input id="firstHolderCif" name="firstHolderCif" className="not-placeholder-shown:uppercase" /></Field>}
             {mf && <Field label="Folio number" name="folioNo" error={err.folioNo}><Input id="folioNo" name="folioNo" className="not-placeholder-shown:uppercase" /></Field>}
             {shown("nominee") && <Field label="Nominee" name="nominee" required={needed("nominee")} error={err.nominee}><Input id="nominee" name="nominee" /></Field>}
+            {shown("nominee") && (
+              <Field label="Nominee relationship" name="nomineeRelation" error={err.nomineeRelation}>
+                <NativeSelect id="nomineeRelation" name="nomineeRelation" value={nomineeRelation} onChange={(e) => setNomineeRelation(e.target.value)} className="w-full">
+                  <NativeSelectOption value=""></NativeSelectOption>
+                  {NOMINEE_RELATIONS.map((r) => <NativeSelectOption key={r} value={r}>{r}</NativeSelectOption>)}
+                </NativeSelect>
+              </Field>
+            )}
+            {shown("nominee") && nomineeRelation === "Other" && (
+              <Field label="Relationship (type)" name="nomineeRelationOther" required><Input id="nomineeRelationOther" name="nomineeRelationOther" maxLength={40} /></Field>
+            )}
             {product.customFields.map((f) => (
               <Field key={f.id} label={f.label} name={`cf_${f.id}`} required={f.required} error={err[`cf_${f.id}`]}>
                 {f.type === "Dropdown" ? (

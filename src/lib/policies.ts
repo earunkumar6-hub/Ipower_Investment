@@ -91,7 +91,7 @@ export type PolicyInput = {
   productType: ProductType; partner: string; productName: string; productId?: string | null; schemeId?: string | null;
   premiumAmount: Prisma.Decimal.Value; frequency: Frequency; startDate: Date; termMonths?: number | null; sumAssured?: Prisma.Decimal.Value | null;
   sipDay?: number | null; // mutual fund SIP date
-  premiumPayingTermMonths?: number | null; nominee?: string | null; rateAtOpen?: Prisma.Decimal.Value | null;
+  premiumPayingTermMonths?: number | null; nominee?: string | null; nomineeRelation?: string | null; rateAtOpen?: Prisma.Decimal.Value | null;
   customValues?: Prisma.InputJsonValue | null; bankDetailsEnc?: string | null;
   /** From Settings → Products and schemes; without it the term decides. */
   invoiceRule?: InvoiceRule | null;

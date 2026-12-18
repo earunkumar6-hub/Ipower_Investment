@@ -7,6 +7,7 @@ import type { ActionResult } from "@/app/(app)/leads/actions";
 import { audit, changedOnly } from "@/lib/audit";
 import { EncryptionKeyMissing, encryptJson } from "@/lib/crypto";
 import { addMonths, fmtDate, istToday } from "@/lib/dates";
+import { NOMINEE_RELATIONS } from "@/lib/nominee";
 import { db } from "@/lib/db";
 import { AADHAAR_MESSAGE, isValidAadhaar, duplicateCompanyCif, duplicateMessage, fmtAadhaar, identityData, PAN_RE } from "@/lib/identity";
 import { canWorkOn } from "@/lib/leads";
@@ -93,6 +94,8 @@ const addSchema = z.object({
   term: yearsField.default(null),
   premiumPayingTerm: yearsField.default(null),
   nominee: z.string().trim().max(80).default(""),
+  nomineeRelation: z.string().trim().max(40).default(""), // dropdown value, or "Other" with the typed text below
+  nomineeRelationOther: z.string().trim().max(40).default(""),
   sipDay: z.string().default(""),
   folioNo: z.string().trim().toUpperCase().max(40, "Folio number is too long").default(""),
   firstHolderCif: z.string().trim().toUpperCase().max(40, "CIF is too long").default(""), // post office only
@@ -143,6 +146,10 @@ export async function addProductDirect(_: ActionResult, form: FormData): Promise
   if (needed("premiumPayingTerm") && !v.premiumPayingTerm) return fail("Enter the premium paying term", { premiumPayingTerm: "Required" });
   if (v.premiumPayingTerm && termMonths && v.premiumPayingTerm > termMonths) return fail("Premium paying term can't be longer than the term", { premiumPayingTerm: "Too long" });
   if (needed("nominee") && !v.nominee) return fail("Enter the nominee", { nominee: "Required" });
+  // A nominee needs a relationship; "Other" needs it typed.
+  const nomineeRelation = shown("nominee") && v.nominee ? (v.nomineeRelation === "Other" ? v.nomineeRelationOther : v.nomineeRelation) : "";
+  if (shown("nominee") && v.nominee && !nomineeRelation) return fail(v.nomineeRelation === "Other" ? "Type the nominee's relationship" : "Pick the nominee's relationship", { nomineeRelation: "Required" });
+  if (v.nomineeRelation && v.nomineeRelation !== "Other" && !(NOMINEE_RELATIONS as readonly string[]).includes(v.nomineeRelation)) return fail("Pick the nominee's relationship from the list", { nomineeRelation: "Invalid" });
   // Insurance saved straight as a policy needs DOC, sum assured, plan, premium (+ term, PPT for life) – owner, 3 Nov 2026.
   if (v.policyNumber && product.productType === "Insurance") {
     const missing = missingInsuranceDetails({
@@ -202,7 +209,7 @@ export async function addProductDirect(_: ActionResult, form: FormData): Promise
     // Post office accounts show their scheme ("TD 5 years"); insurance and funds their product name.
     productName: product.productType === "Insurance" || product.productType === "MutualFund" || !scheme ? product.name : scheme.name,
     productId: product.id, schemeId: scheme?.id ?? null, frequency: v.frequency, startDate: v.startDate, sipDay, folioNo: product.productType === "MutualFund" ? v.folioNo || null : null, firstHolderCif, termMonths,
-    premiumPayingTermMonths: shown("premiumPayingTerm") ? v.premiumPayingTerm : null, nominee: shown("nominee") ? v.nominee || null : null,
+    premiumPayingTermMonths: shown("premiumPayingTerm") ? v.premiumPayingTerm : null, nominee: shown("nominee") ? v.nominee || null : null, nomineeRelation: nomineeRelation || null,
     rateAtOpen: scheme ? rateOn(scheme.rates, v.startDate)?.rate ?? null : null,
     customValues: Object.keys(customValues).length ? customValues : undefined, bankDetailsEnc,
   };

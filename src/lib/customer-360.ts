@@ -80,7 +80,7 @@ export async function loadCustomer360(user: SessionUser, id: string) {
         : p.firstHolderCif && ["Holder CIF (post office)", p.firstHolderCif]),
       p.folioNo && ["Folio number", p.folioNo],
       p.sipDay && ["SIP date", sipDateLabel(p.sipDay)],
-      p.nominee && ["Nominee", p.nominee],
+      p.nominee && ["Nominee", p.nomineeRelation ? `${p.nominee} (${p.nomineeRelation})` : p.nominee],
       ...Object.entries((p.customValues ?? {}) as Record<string, string | number>).map(([k, v]) => [k, String(v)]),
       p.premiumPayingTermMonths && ["Premium paying term", `${p.premiumPayingTermMonths / 12} years`],
       p.bankDetailsEnc && ["Bank", bankLine(p.bankDetailsEnc)],

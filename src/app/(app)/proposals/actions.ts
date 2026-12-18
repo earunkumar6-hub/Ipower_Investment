@@ -227,7 +227,7 @@ export async function issuePolicy(_: ActionResult, form: FormData): Promise<Acti
         firstHolderCif: p.firstHolderCif, secondHolderCif: p.jointAccount ? p.secondHolderCif : null, folioNo: p.productType === "MutualFund" ? p.folioNo : null,
         productType: p.productType, partner: p.insurer, productName: p.productName, productId: p.productId, schemeId: p.schemeId,
         premiumAmount: p.premium, frequency: p.frequency, startDate: p.startDate, sipDay: needsSipDay(p.productType, p.frequency) ? p.sipDay : null, termMonths: p.termMonths, sumAssured: p.sumInsured,
-        premiumPayingTermMonths: p.premiumPayingTermMonths, nominee: p.nominee, customValues: (p.customValues ?? undefined) as Prisma.InputJsonValue | undefined,
+        premiumPayingTermMonths: p.premiumPayingTermMonths, nominee: p.nominee, nomineeRelation: p.nomineeRelation, customValues: (p.customValues ?? undefined) as Prisma.InputJsonValue | undefined,
         bankDetailsEnc: p.bankDetailsEnc, rateAtOpen: p.rateAtOpen ?? (scheme ? rateOn(scheme.rates, p.startDate)?.rate : null), invoiceRule: product?.invoiceRule,
       });
       await tx.proposal.update({ where: { id: p.id }, data: { status: "Issued", policyNumber, customerId: customer.id, secondHolderId } });

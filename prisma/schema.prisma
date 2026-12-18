@@ -376,6 +376,7 @@ model Proposal {
   folioNo                 String? // mutual fund folio from the AMC (several SIPs can share one)
   premiumPayingTermMonths Int?
   nominee                 String?
+  nomineeRelation         String? // Spouse, Son … or the relationship typed under Other
   rateAtOpen              Decimal?       @db.Decimal(5, 2)
   customValues            Json? // { "<field label>": value }
   bankDetailsEnc          String? // AES-256-GCM, see src/lib/crypto.ts
@@ -537,6 +538,7 @@ model Policy {
   closeReason             String?
   premiumPayingTermMonths Int?
   nominee                 String?
+  nomineeRelation         String? // Spouse, Son … or the relationship typed under Other
   rateAtOpen              Decimal?     @db.Decimal(5, 2) // scheme rate on the start date; later rate changes don't apply
   customValues            Json? // { "<field label>": value }
   bankDetailsEnc          String? // AES-256-GCM, see src/lib/crypto.ts
