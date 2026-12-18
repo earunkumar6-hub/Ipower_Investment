@@ -41,7 +41,7 @@ export default async function ESevaiPage() {
   const accountName = (id: string) => { const a = accounts.find((x) => x.id === id); return a ? accountLabel(a) : "—"; };
   const activeWallets = accounts.filter((a) => a.type === "Wallet" && a.active).map((a) => ({ id: a.id, label: a.name }));
   const banks = accounts.filter((a) => a.type === "Bank" && a.active).sort((a, b) => Number(b.isDefault) - Number(a.isDefault)).map((a) => ({ id: a.id, label: accountLabel(a) }));
-  const PAID_VIA = { Wallet: "", GPay: "GPay direct · ", NetBanking: "Net banking direct · " } as const;
+  const PAID_VIA = { Wallet: "", GPay: "GPay direct · ", NetBanking: "Net banking direct · ", Cash: "Direct cash · " } as const;
   const byCode = (code: string) => txns.filter((t) => t.serviceType.code === code);
   const total = (xs: typeof txns, f: (t: (typeof txns)[number]) => typeof ZERO) => (xs.length ? sum(xs.map(f)) : ZERO);
   const eb = byCode("EB"), pan = byCode("PAN"), cert = byCode("CERT");

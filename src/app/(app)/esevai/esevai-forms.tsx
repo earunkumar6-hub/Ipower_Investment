@@ -48,7 +48,7 @@ function EntryForm({ services, wallets, banks, onSaved }: { services: ServiceOpt
   const [paid, setPaid] = useState(() => { const g = suggest(service, ""); return g.paid ? rupees(g.paid) : ""; });
   const [collected, setCollected] = useState("");
   const [touched, setTouched] = useState(false); // staff changed "collected": stop prefilling it
-  const [paidVia, setPaidVia] = useState<"Wallet" | "GPay" | "NetBanking">("Wallet");
+  const [paidVia, setPaidVia] = useState<"Wallet" | "GPay" | "NetBanking" | "Cash">("Wallet");
   const [paidFrom, setPaidFrom] = useState(() => walletFor(service));
   const [mode, setMode] = useState<"Cash" | "UPI">("Cash");
   const [mobile, setMobile] = useState("");
@@ -87,7 +87,7 @@ function EntryForm({ services, wallets, banks, onSaved }: { services: ServiceOpt
   }, { ok: false });
   const err = state.fieldErrors ?? {};
   const profit = paise(collected) - paise(paid);
-  const direct = paidVia !== "Wallet";
+  const direct = paidVia === "GPay" || paidVia === "NetBanking"; // bank picker needed
 
   return (
     <form onSubmit={submitKeepingValues(action)} className="w-[30rem] shrink-0 space-y-3 rounded-xl border bg-white p-4">
@@ -135,17 +135,20 @@ function EntryForm({ services, wallets, banks, onSaved }: { services: ServiceOpt
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="paidVia">Paid from</Label>
-          <NativeSelect id="paidVia" value={direct ? `${paidVia}` : paidFrom} className="w-full" aria-invalid={!!err.paidFromAccountId}
+          <NativeSelect id="paidVia" value={paidVia === "Wallet" ? paidFrom : paidVia} className="w-full" aria-invalid={!!err.paidFromAccountId}
             onChange={(e) => {
               const val = e.target.value;
-              if (val === "GPay" || val === "NetBanking") { setPaidVia(val); setPaidFrom(banks[0]?.id ?? ""); } else { setPaidVia("Wallet"); setPaidFrom(val); }
+              if (val === "GPay" || val === "NetBanking") { setPaidVia(val); setPaidFrom(banks[0]?.id ?? ""); }
+              else if (val === "Cash") { setPaidVia("Cash"); setPaidFrom("cash"); }
+              else { setPaidVia("Wallet"); setPaidFrom(val); }
             }}>
             {wallets.map((w) => <NativeSelectOption key={w.id} value={w.id}>{w.label}</NativeSelectOption>)}
             {service.allowBankPay && <NativeSelectOption value="GPay">GPay direct</NativeSelectOption>}
             {service.allowBankPay && <NativeSelectOption value="NetBanking">Net banking direct</NativeSelectOption>}
+            <NativeSelectOption value="Cash">Direct – cash payment</NativeSelectOption>
           </NativeSelect>
           <input type="hidden" name="paidVia" value={paidVia} />
-          {!direct && <input type="hidden" name="paidFromAccountId" value={paidFrom} />}
+          {!direct && <input type="hidden" name="paidFromAccountId" value={paidVia === "Cash" ? "cash" : paidFrom} />}
         </div>
         {direct && (
           <div className="space-y-1.5">

@@ -30,7 +30,7 @@ const entrySchema = z
     customerName: z.string().trim().max(80).default(""),
     gender: z.union([z.literal(""), z.enum(["Female", "Male", "Other"])]).default(""),
     paidAmount: money("Enter the amount paid / deducted"),
-    paidVia: z.enum(["Wallet", "GPay", "NetBanking"]),
+    paidVia: z.enum(["Wallet", "GPay", "NetBanking", "Cash"]),
     paidFromAccountId: z.string().min(1, "Pick where it was paid from"),
     providerTxnNo: z.string().trim().max(40).default(""), // optional (owner, 2 Nov 2026)
     collected: money("Enter the amount collected from the customer"),
@@ -80,10 +80,13 @@ async function createServiceEntryUnguarded(_: ActionResult, form: FormData): Pro
     const closed = await closedDayError(tx, user.tenantId, date);
     if (closed) return { ok: false, error: closed, fieldErrors: { txnDate: closed } };
     const type = await tx.serviceType.findUniqueOrThrow({ where: { tenantId_code: { tenantId: user.tenantId, code: v.serviceCode } } });
-    const direct = v.paidVia !== "Wallet";
+    const direct = v.paidVia === "GPay" || v.paidVia === "NetBanking"; // straight from a bank account
     if (direct && !type.allowBankPay) return { ok: false, error: `${type.name} is paid from a wallet`, fieldErrors: { paidFromAccountId: "Wallet only" } };
-    const payFrom = await tx.account.findFirst({ where: { id: v.paidFromAccountId, tenantId: user.tenantId, active: true, type: direct ? "Bank" : "Wallet" } });
-    if (!payFrom) return { ok: false, error: direct ? "Pick the bank account it was paid from" : "Pick an active wallet", fieldErrors: { paidFromAccountId: "Required" } };
+    // Direct cash: paid to the provider in cash from the office cash drawer (no wallet, no bank).
+    const payFrom = v.paidVia === "Cash"
+      ? await tx.account.findFirst({ where: { tenantId: user.tenantId, type: "Cash", active: true }, orderBy: [{ isDefault: "desc" }, { name: "asc" }] })
+      : await tx.account.findFirst({ where: { id: v.paidFromAccountId, tenantId: user.tenantId, active: true, type: direct ? "Bank" : "Wallet" } });
+    if (!payFrom) return { ok: false, error: v.paidVia === "Cash" ? "No active cash account" : direct ? "Pick the bank account it was paid from" : "Pick an active wallet", fieldErrors: { paidFromAccountId: "Required" } };
     const into = await receivingAccount(tx, user.tenantId, v.mode, v.intoAccountId);
     if ("error" in into) return { ok: false, error: into.error, fieldErrors: { intoAccountId: into.error } };
 
