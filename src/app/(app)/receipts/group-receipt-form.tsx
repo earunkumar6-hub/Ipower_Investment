@@ -72,7 +72,7 @@ export function GroupReceiptForm({ kind, billGroupId, policies, payer, modes, ac
           <Input id="payerMobile" value={payerMobile} onChange={(e) => setPayerMobile(e.target.value)} inputMode="numeric" maxLength={10} aria-invalid={!!err.payerMobile} />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="receiptDate">Bill date</Label>
+          <Label htmlFor="receiptDate">Receipt date</Label>
           <DmyDateInput id="receiptDate" value={receiptDate} max={today} required onChange={setReceiptDate} aria-invalid={!!err.receiptDate} />
         </div>
         <div className="space-y-1.5">

@@ -46,7 +46,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
       <tr><th>Amount</th><td><b>${esc(fmtINR(p.amount))}</b></td></tr>
       <tr><th>Mode</th><td>${esc(modeText(p))}</td></tr>
       ${cash ? `<tr><th>Cash denomination</th><td>${esc(cash)}</td></tr>` : ""}
-      <tr><th>Bill date</th><td>${esc(fmtDate(p.receiptDate))}${istDate(p.createdAt).getTime() === p.receiptDate.getTime() ? `, ${esc(fmtTime(p.createdAt))}` : ""}</td></tr>
+      <tr><th>Receipt date</th><td>${esc(fmtDate(p.receiptDate))}${istDate(p.createdAt).getTime() === p.receiptDate.getTime() ? `, ${esc(fmtTime(p.createdAt))}` : ""}</td></tr>
       <tr><th>Transaction date</th><td>${esc(fmtDate(p.txnDate))}</td></tr>
       <tr><th>Received by</th><td>${esc(receivedBy?.name ?? "—")}</td></tr>
     </table>

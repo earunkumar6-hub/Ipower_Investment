@@ -62,7 +62,7 @@ export default async function BillGroupPage({ params }: { params: Promise<{ id: 
         <div className="rounded-xl border bg-white p-4">
           <h2 className="mb-2 font-semibold">Receipts for this group</h2>
           <Table>
-            <TableHeader><TableRow><TableHead>Receipt</TableHead><TableHead>Bill date</TableHead><TableHead>Paid by</TableHead><TableHead className="text-right">Amount</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead>Receipt</TableHead><TableHead>Receipt date</TableHead><TableHead>Paid by</TableHead><TableHead className="text-right">Amount</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
             <TableBody>
               {g.payments.map((p) => (
                 <TableRow key={p.id}>

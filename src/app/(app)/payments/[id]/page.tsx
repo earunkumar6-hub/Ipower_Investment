@@ -48,7 +48,7 @@ export default async function PaymentPage({ params }: { params: Promise<{ id: st
     ["Amount", fmtINR(p.amount)],
     ["Mode", `${modeText(p)} · into ${account ? accountLabel(account) : "—"}`],
     ["Received by", nameOf(p.createdById)],
-    ["Bill date", `${fmtDate(p.receiptDate)} · entered by ${nameOf(p.createdById)} at ${fmtDateTime(p.createdAt)}`],
+    ["Receipt date", `${fmtDate(p.receiptDate)} · entered by ${nameOf(p.createdById)} at ${fmtDateTime(p.createdAt)}`],
     ["Transaction date", fmtDate(p.txnDate)],
   ];
   if (p.denominations) rows.push(["Cash denomination", denominationText(p.denominations)]);

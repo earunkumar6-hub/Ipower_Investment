@@ -107,7 +107,7 @@ async function CustomerReceipts({ tenantId, f, total, canPay }: { tenantId: stri
         <TableHeader>
           <TableRow>
             {canPay && <TableHead className="w-8"><MarkPaidAll /></TableHead>}
-            <TableHead>Receipt no.</TableHead><TableHead>Bill date</TableHead><TableHead>Txn date</TableHead><TableHead>Customer</TableHead><TableHead>For</TableHead>
+            <TableHead>Receipt no.</TableHead><TableHead>Receipt date</TableHead><TableHead>Txn date</TableHead><TableHead>Customer</TableHead><TableHead>For</TableHead>
             <TableHead>Mode</TableHead><TableHead>Account</TableHead><TableHead className="text-right">Amount</TableHead>
             <TableHead>Collected by</TableHead><TableHead>Status</TableHead><TableHead>Deposit status</TableHead>
           </TableRow>
@@ -283,7 +283,7 @@ async function GroupedReceipts({ tenantId, f, kind, total }: { tenantId: string;
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Receipt no.</TableHead><TableHead>Bill date</TableHead>{family && <TableHead>Bill group</TableHead>}<TableHead>Paid by</TableHead><TableHead>Customers</TableHead>
+            <TableHead>Receipt no.</TableHead><TableHead>Receipt date</TableHead>{family && <TableHead>Bill group</TableHead>}<TableHead>Paid by</TableHead><TableHead>Customers</TableHead>
             <TableHead className="text-right">Bills</TableHead><TableHead>Mode</TableHead><TableHead>Account</TableHead><TableHead className="text-right">Amount</TableHead>
             {!family && <TableHead>PO receipt no.</TableHead>}<TableHead>Collected by</TableHead><TableHead>Status</TableHead>
           </TableRow>

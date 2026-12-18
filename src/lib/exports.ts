@@ -417,7 +417,7 @@ export const REPORTS: Record<string, Report> = {
       const groupedSheet = (name: string, rows: typeof combined, family: boolean): Sheet => ({
         name,
         totals: true,
-        columns: [{ header: "Receipt no." }, { header: "Bill date", type: "date" }, ...(family ? [{ header: "Bill group", width: 24 }] : []), { header: "Paid by", width: 24 }, { header: "Payer mobile" },
+        columns: [{ header: "Receipt no." }, { header: "Receipt date", type: "date" }, ...(family ? [{ header: "Bill group", width: 24 }] : []), { header: "Paid by", width: 24 }, { header: "Payer mobile" },
           { header: "Customers", width: 40 }, { header: "Bills" }, { header: "Mode" }, { header: "Reference" }, { header: "Account" }, { header: "Amount", type: "money" },
           { header: "PO receipt no." }, { header: "Collected by" }, { header: "Status" }, { header: "Cancel reason", width: 24 }],
         rows: rows.map((p) => [p.paymentNo, p.receiptDate, ...(family ? [p.billGroup?.name ?? null] : []), p.payerName, p.payerMobile,
@@ -432,7 +432,7 @@ export const REPORTS: Record<string, Report> = {
         sheets: [{
           name: "Customer receipts",
           totals: true,
-          columns: [{ header: "Receipt no." }, { header: "Payment no." }, { header: "Bill date", type: "date" }, { header: "Transaction date", type: "date" }, { header: "Entered", type: "datetime", width: 20 }, { header: "Customer", width: 24 },
+          columns: [{ header: "Receipt no." }, { header: "Payment no." }, { header: "Receipt date", type: "date" }, { header: "Transaction date", type: "date" }, { header: "Entered", type: "datetime", width: 20 }, { header: "Customer", width: 24 },
             { header: "For", width: 32 }, { header: "Mode" }, { header: "Reference" }, { header: "Account" }, { header: "Amount", type: "money" },
             { header: "Collected by" }, { header: "Status" }, { header: "RD status" }, { header: "Deposit status", width: 48 }, { header: "Cancel reason", width: 24 }],
           rows: receipts.map((r) => {
