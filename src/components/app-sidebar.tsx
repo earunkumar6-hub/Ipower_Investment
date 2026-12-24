@@ -1,11 +1,17 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 import type { MenuItem } from "@/lib/menu";
 import { cn } from "@/lib/utils";
+
+/** Pulsing dot on the clicked menu item until its page arrives, so a slow page does not look like a dead link. */
+function LinkPending() {
+  const { pending } = useLinkStatus();
+  return <span aria-hidden className={cn("size-2 shrink-0 rounded-full bg-current opacity-0", pending && "animate-pulse opacity-100")} />;
+}
 
 export function AppSidebar({ items, userName, roleLabel }: { items: MenuItem[]; userName: string; roleLabel: string }) {
   const pathname = usePathname();
@@ -29,9 +35,10 @@ export function AppSidebar({ items, userName, roleLabel }: { items: MenuItem[]; 
           const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
           return (
             <Link key={item.href} href={item.href}
-              className={cn("block rounded-md px-3 py-2 text-sm hover:bg-white/10 hover:text-white",
+              className={cn("flex items-center justify-between gap-2 rounded-md px-3 py-2 text-sm hover:bg-white/10 hover:text-white",
                 active && "bg-saffron-500 font-medium text-brand-900 hover:bg-saffron-500 hover:text-brand-900")}>
               {item.label}
+              <LinkPending />
             </Link>
           );
         })}

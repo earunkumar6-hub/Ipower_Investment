@@ -66,7 +66,7 @@ export function QuotationForm(props: { customerId: string; leadId: string; custo
   if (groups.length === 0) {
     return (
       <div className="rounded-xl border bg-white p-4 text-sm">
-        No products to quote yet. Add them in <Link href="/settings/products" className="text-brand-700 underline">Settings → Products and schemes</Link> first.
+        No products to quote yet. Add them in <Link href="/settings" className="text-brand-700 underline">Settings → Products and schemes</Link> first.
       </div>
     );
   }

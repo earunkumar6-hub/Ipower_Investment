@@ -17,7 +17,8 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
     return new Response("Not found", { status: 404 });
   }
   // A bill paid inside one receipt for several bills: the customer's copy is that one receipt (#45).
-  if (r.paymentId) return Response.redirect(new URL(`/api/payments/${r.paymentId}/pdf`, _.url), 303);
+  // Relative address: in Docker the request URL is http://0.0.0.0:3000, which no browser can open.
+  if (r.paymentId) return new Response(null, { status: 303, headers: { Location: `/api/payments/${r.paymentId}/pdf` } });
   const [tenant, receivedBy] = await Promise.all([
     db.tenant.findUniqueOrThrow({ where: { id: user.tenantId } }),
     db.user.findUnique({ where: { id: r.createdById }, select: { name: true } }),
