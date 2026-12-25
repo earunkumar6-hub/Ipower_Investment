@@ -1,6 +1,8 @@
 import type { CallOutcome, Prisma } from "@prisma/client";
 import { addDays, istToday } from "@/lib/dates";
 import { db } from "@/lib/db";
+import { fuzzyMatches, nameLike, numberLike } from "@/lib/fuzzy";
+import { fuzzyIds } from "@/lib/lists";
 import { callInclude, callParty, ownerScope, userNames, type CallKind } from "@/lib/leads";
 import type { SessionUser } from "@/lib/session";
 
@@ -27,12 +29,27 @@ export type FollowUpRow = {
   note: string | null; ownerName: string; outcome: CallOutcome | null; outcomeNote: string | null; completedAt: Date | null; overdue: boolean;
 };
 
-export async function loadFollowUps(user: SessionUser, sp: { tab?: string }, now = new Date()) {
+/** Calls whose lead / customer / proposal name (typos allowed) or mobile matches the search box. */
+async function partyWhere(tenantId: string, q: string): Promise<Prisma.CallWhereInput> {
+  const fuzzy = await fuzzyMatches(tenantId, q, ["lead", "customer", "proposal"]);
+  const customer = { OR: [...nameLike("name", q), ...numberLike("mobile", q, false), ...fuzzyIds(fuzzy.customer)] };
+  return {
+    OR: [
+      { lead: { OR: [...nameLike("name", q), ...numberLike("mobile", q, false), ...fuzzyIds(fuzzy.lead)] } },
+      { customer },
+      { policy: { customer } },
+      { proposal: { OR: [...nameLike("customerName", q), ...numberLike("mobile", q, false), ...fuzzyIds(fuzzy.proposal)] } },
+    ],
+  };
+}
+
+export async function loadFollowUps(user: SessionUser, sp: { tab?: string; q?: string }, now = new Date()) {
   const tab: FollowUpTab = FOLLOWUP_TABS.some(([k]) => k === sp.tab) ? (sp.tab as FollowUpTab) : "open";
   const today = istToday();
   const start = dayStart(today);
   const end = dayStart(addDays(today, 1));
-  const base: Prisma.CallWhereInput = { tenantId: user.tenantId, ...ownerScope(user) };
+  const q = sp.q?.trim() || undefined;
+  const base: Prisma.CallWhereInput = { tenantId: user.tenantId, ...ownerScope(user), ...(q && { AND: [await partyWhere(user.tenantId, q)] }) };
   const closedToday: Prisma.CallWhereInput = { ...base, completedAt: { gte: start, lt: end } };
 
   const where: Record<FollowUpTab, Prisma.CallWhereInput> = {
@@ -66,6 +83,7 @@ export async function loadFollowUps(user: SessionUser, sp: { tab?: string }, now
   });
   return {
     tab,
+    q,
     rows,
     cards: {
       dueNow, open: allOpen, overdue, later, upcoming, rescheduled,

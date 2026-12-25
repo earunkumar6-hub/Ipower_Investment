@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { ListSearch } from "@/components/list-search";
+import { fuzzyMatches, nameLike, numberLike } from "@/lib/fuzzy";
+import { fuzzyIds } from "@/lib/lists";
 import { PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { StatusBadge } from "@/components/status-badge";
@@ -14,18 +17,20 @@ import { cn } from "@/lib/utils";
 import { AlertContactsForm } from "./alert-contacts-form";
 
 /** Tickets: problems, new feature requests and questions. Admins see all; others their own. */
-export default async function TicketsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+export default async function TicketsPage({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string }> }) {
   const user = await requirePermission("Ticket.Create");
   const sp = await searchParams;
   const tab = sp.tab && TICKET_TABS[sp.tab] ? sp.tab : "open";
   const scope = ticketScope(user);
+  const q = sp.q?.trim();
+  const fuzzy = await fuzzyMatches(user.tenantId, q, ["ticket"]);
   const today = istToday();
   // Start of this month (IST) as an instant, for "Closed this month".
   const monthStart = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1) - 330 * 60_000);
   const count = (key: string) => db.ticket.count({ where: { ...scope, status: { in: TICKET_TABS[key].statuses } } });
   const [tickets, users, open, openHigh, developer, you, closedThisMonth, tenant] = await Promise.all([
     db.ticket.findMany({
-      where: { ...scope, status: { in: TICKET_TABS[tab].statuses } },
+      where: { ...scope, status: { in: TICKET_TABS[tab].statuses }, ...(q && { AND: [{ OR: [...nameLike("title", q), ...nameLike("screen", q), ...numberLike("ticketNo", q), ...fuzzyIds(fuzzy.ticket)] }] }) },
       orderBy: tab === "closed" ? [{ closedAt: "desc" }] : [{ priority: "asc" }, { createdAt: "asc" }],
       take: 200,
     }),
@@ -55,12 +60,13 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
         <div className="mb-3 flex gap-1 border-b">
           <h2 className="mr-4 pb-2 font-semibold">{canManageTickets(user) ? "All tickets" : "My tickets"}</h2>
           {Object.entries(TICKET_TABS).map(([key, t]) => (
-            <Link key={key} href={`/tickets?tab=${key}`}
+            <Link key={key} href={`/tickets?${new URLSearchParams({ tab: key, ...(q && { q }) })}`}
               className={cn("-mb-px border-b-2 px-3 pb-2 text-sm", tab === key ? "border-brand-600 font-medium text-brand-700" : "border-transparent text-muted-foreground hover:text-foreground")}>
               {t.label}{key !== "closed" && ` (${counts[key]})`}
             </Link>
           ))}
         </div>
+        <ListSearch q={q} label="Title, screen or ticket no." />
         <Table>
           <TableHeader>
             <TableRow>

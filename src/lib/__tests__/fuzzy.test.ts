@@ -42,6 +42,9 @@ describe("fuzzyMatches", () => {
     const r = await fuzzyMatches(tenantId, "Murli", ["customer"]);
     expect(r.customer).not.toContain(other);
   });
+  it("gives no near matches when a name contains the text", async () => {
+    expect((await fuzzyMatches(tenantId, "Murali", ["customer"])).customer).toEqual([]);
+  });
   it("skips short or empty input", async () => {
     expect(await fuzzyMatches(tenantId, "mu", ["customer"])).toEqual({});
     expect(await fuzzyMatches(tenantId, "  ", ["customer"])).toEqual({});

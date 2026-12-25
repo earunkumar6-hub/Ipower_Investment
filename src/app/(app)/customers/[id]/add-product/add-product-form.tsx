@@ -15,6 +15,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { isoToDmy } from "@/lib/dates";
 import { NOMINEE_RELATIONS } from "@/lib/nominee";
 import { BANK_FIELDS, fmtTenure, isHealthCover, isPostal, isPostalInvestmentType, needsSipDay, payModeLabel, PRODUCT_TYPE_LABEL, SIP_DAYS, sipDateLabel, type BankField } from "@/lib/products";
+import { JointAccountPanel } from "@/app/(app)/proposals/[id]/joint-account";
 import { addProductDirect } from "../../actions";
 
 export type CatalogueProduct = {
@@ -24,6 +25,7 @@ export type CatalogueProduct = {
   customFields: { id: string; label: string; type: CustomFieldType; options: string[]; required: boolean }[];
 };
 
+const FORM_ID = "add-product-form";
 const addMonthsIso = (iso: string, m: number) => {
   const d = new Date(`${iso}T00:00:00Z`);
   const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + m, d.getUTCDate()));
@@ -88,6 +90,7 @@ export function AddProductForm({ customerId, customerName, products, today }: { 
       ["Policy / account no.", get("policyNumber") || "Blank – saved in Proposals until issued"],
       ...(mf ? [["Folio number", get("folioNo").toUpperCase()] as SummaryRow] : []),
       ...(postal ? [["Holder CIF (post office)", get("firstHolderCif").toUpperCase()] as SummaryRow] : []),
+      ...(get("jointAccount") === "on" ? [["Joint account", `second holder ${get("secondHolderId") ? "existing customer picked" : [get("secondHolderName"), get("secondHolderMobile")].filter(Boolean).join(" · ") || "—"}${postal ? ` · CIF ${get("secondHolderCif").toUpperCase() || "—"}` : ""}`] as SummaryRow] : []),
       [mf ? "Investment amount" : "Amount / premium", get("amount") && `₹${Number(get("amount")).toLocaleString("en-IN")} · ${get("frequency") ? payModeLabel(get("frequency") as Frequency, mf) : ""}`],
       ["Commenced", fmt(get("startDate"))],
       ...(sip ? [["SIP date", get("sipDay") && sipDateLabel(Number(get("sipDay")))] as SummaryRow] : []),
@@ -102,7 +105,7 @@ export function AddProductForm({ customerId, customerName, products, today }: { 
   });
 
   return (
-    <form onSubmit={confirm.onSubmit} className="space-y-4">
+    <form id={FORM_ID} onSubmit={confirm.onSubmit} className="space-y-4">
       <input type="hidden" name="customerId" value={customerId} />
       {/* Save at the top and the bottom: both run the same check-before-saving pop-up. */}
       <div className="flex justify-end">
@@ -169,8 +172,6 @@ export function AddProductForm({ customerId, customerName, products, today }: { 
                 <Input id="premiumPayingTerm" name="premiumPayingTerm" inputMode="decimal" />
               </Field>
             )}
-            {postal && <Field label="Holder CIF (given by the post office)" name="firstHolderCif" error={err.firstHolderCif}><Input id="firstHolderCif" name="firstHolderCif" className="not-placeholder-shown:uppercase" /></Field>}
-            {mf && <Field label="Folio number" name="folioNo" error={err.folioNo}><Input id="folioNo" name="folioNo" className="not-placeholder-shown:uppercase" /></Field>}
             {shown("nominee") && <Field label="Nominee" name="nominee" required={needed("nominee")} error={err.nominee}><Input id="nominee" name="nominee" /></Field>}
             {shown("nominee") && (
               <Field label="Nominee relationship" name="nomineeRelation" error={err.nomineeRelation}>
@@ -195,6 +196,9 @@ export function AddProductForm({ customerId, customerName, products, today }: { 
               </Field>
             ))}
           </div>
+
+          <JointAccountPanel key={product.id} formId={FORM_ID} saveLabel="Save product" issued={false} joint={false} second={null} newSecond={null}
+            first={{ name: customerName, cifNo: null, note: null }} cifs={{ first: null, second: null }} kind={postal ? "postal" : mf ? "mf" : "other"} folio={null} />
 
           {product.bankDetailsRequired && (
             <div className="rounded-lg border p-3">

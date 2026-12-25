@@ -1,6 +1,7 @@
 import { accountDay } from "@/lib/daybook";
 import { fmtHHMM, fmtTime } from "@/lib/dates";
 import { db, type Tx } from "@/lib/db";
+import { fuzzyMatches } from "@/lib/fuzzy";
 import { ZERO } from "@/lib/money";
 import { seesAll } from "@/lib/permissions";
 import type { SessionUser } from "@/lib/session";
@@ -22,6 +23,16 @@ export async function esevaiEntries(user: SessionUser, date: Date) {
     db.dayBookEntry.findMany({ where: { tenantId: user.tenantId, entryDate: date, sourceType: "WalletRecharge", direction: "In" }, orderBy: { createdAt: "asc" } }),
   ]);
   return { txns, recharges };
+}
+
+/** The day's entries matching the search box: name (typos allowed), mobile, entry no. or service no. */
+export async function searchEntries<T extends { id: string; txnNo: string; customerName: string | null; customerMobile: string | null; providerRef: string | null; customer: { name: string } | null }>(
+  tenantId: string, txns: T[], q: string | undefined,
+): Promise<T[]> {
+  const term = q?.trim().toLowerCase();
+  if (!term) return txns;
+  const close = new Set((await fuzzyMatches(tenantId, term, ["esevai"])).esevai);
+  return txns.filter((t) => close.has(t.id) || [t.customer?.name, t.customerName, t.customerMobile, t.txnNo, t.providerRef].some((v) => v?.toLowerCase().includes(term)));
 }
 
 /** Per wallet: opening, recharged, deducted for services, closing, and the low-balance threshold. */

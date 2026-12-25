@@ -36,3 +36,6 @@ export function holdersLabel(p: { customerName: string; jointAccount: boolean; s
   const second = p.secondHolder?.name ?? p.secondHolderName;
   return p.jointAccount && second ? `${p.customerName} + ${second} (joint)` : p.customerName;
 }
+
+/** Key the post office branch is kept under in `customValues` (the name it had as a product custom field). */
+export const PO_BRANCH = "Post office branch";

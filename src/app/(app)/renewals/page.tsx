@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { DownloadMenu } from "@/components/download-menu";
 import { Pager } from "@/components/pager";
+import { ListSearch } from "@/components/list-search";
 import { exportLinks } from "@/components/export-button";
 import { PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
@@ -21,7 +22,7 @@ import { MaturityRowActions, RenewalRowActions } from "./row-actions";
 import { ReminderHistory } from "./reminder-history";
 import { PolicyManageButton } from "../customers/[id]/policy-manage";
 
-type Search = { tab?: string; product?: string; company?: string; scheme?: string; paidto?: string; within?: string; range?: string; from?: string; to?: string; page?: string };
+type Search = { q?: string; tab?: string; product?: string; company?: string; scheme?: string; paidto?: string; within?: string; range?: string; from?: string; to?: string; page?: string };
 
 const PAGE_SIZE = 50;
 
@@ -34,10 +35,10 @@ export default async function RenewalsPage({ searchParams }: { searchParams: Pro
   // 50 per page (D-04): the count and total in the summary cover every matching bill.
   const pageNo = Math.max(1, Number.parseInt(sp.page ?? "1", 10) || 1);
   const r = await loadRenewals(user, sp, today, PAGE_SIZE, (pageNo - 1) * PAGE_SIZE);
-  const { tab, product, company, scheme, paidTo, range, rows, customers, total, count } = r;
+  const { tab, q, product, company, scheme, paidTo, range, rows, customers, total, count } = r;
   const [options, cards] = await Promise.all([renewalFilterOptions(user, product, company), renewalCards(user.tenantId, r.policyWhere, today)]);
   // Tabs keep the product filter; each tab has its own default date range.
-  const filter = { ...(product !== "all" && { product }), ...(company && { company }), ...(scheme && { scheme }) };
+  const filter = { ...(product !== "all" && { product }), ...(company && { company }), ...(scheme && { scheme }), ...(q && { q }) };
   const rangeParams = range?.pick === "custom" ? { from: isoDate(range.from), to: isoDate(range.to) } : range && range.pick !== "within" && sp.range ? { range: range.pick } : sp.within ? { within: sp.within } : {};
   const paidRows: PaidRow[] = tab === "paid" ? rows.map((i) => ({
     id: i.id, customerId: i.policy.customer.id, customer: i.policy.customer.name,
@@ -80,8 +81,9 @@ export default async function RenewalsPage({ searchParams }: { searchParams: Pro
           </div>
           <RenewalFilters key={tab} tab={tab} product={product} company={company} scheme={scheme} paidTo={paidTo}
             range={range && { pick: range.pick, from: isoDate(range.from), to: isoDate(range.to) }} showRange={tab !== "customers" && !(tab === "paid" && paidTo === "pending")}
-            products={RENEWAL_PRODUCTS} paidToOptions={PAID_TO} rangePicks={RANGE_PICKS} companies={options.companies} schemes={options.schemes} />
+            q={q} products={RENEWAL_PRODUCTS} paidToOptions={PAID_TO} rangePicks={RANGE_PICKS} companies={options.companies} schemes={options.schemes} />
         </div>
+        <ListSearch q={q} label="Customer name" />
         <p className="mb-2 text-sm text-muted-foreground">{summary}</p>
 
         {tab === "paid" && <PaidTable rows={paidRows} />}

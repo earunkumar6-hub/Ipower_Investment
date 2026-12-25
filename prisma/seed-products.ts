@@ -14,13 +14,12 @@ type ProductSeed = {
 const PO_FIELDS = ["policyNumber", "commencement", "maturity", "nominee"];
 const INS_FIELDS = ["policyNumber", "commencement", "maturity", "premiumPayingTerm", "nominee"];
 const BANK = ["holder", "bank", "branch", "ifsc", "accountNo"];
-const BRANCH = { label: "Post office branch", type: "Dropdown" as const, options: ["Chennai GPO", "Mylapore", "T. Nagar", "Adyar"], required: true };
 
 const rate = (r: string, from: string, by: "admin" | "owner" = "admin"): [string, string, "admin" | "owner"] => [r, from, by];
 
 const CATALOGUE: ProductSeed[] = [
   { name: "Post Office RD", productType: "PoRd", partner: "Post Office", invoiceRule: "UntilMaturity", payModes: ["Monthly"], lockIn: 36, fields: PO_FIELDS, required: ["policyNumber", "commencement"],
-    schemes: [{ name: "RD 5 years", tenure: 60, rates: [rate("6.70", "2026-10-01")] }], custom: [BRANCH] },
+    schemes: [{ name: "RD 5 years", tenure: 60, rates: [rate("6.70", "2026-10-01")] }] },
   { name: "Post Office TD", productType: "PoTd", partner: "Post Office", invoiceRule: "None", payModes: ["OneTime"], lockIn: 6, bank: true, fields: PO_FIELDS, required: ["policyNumber", "commencement"],
     schemes: [
       { name: "TD 1 year", tenure: 12, rates: [rate("6.90", "2026-10-01")] },
@@ -28,7 +27,7 @@ const CATALOGUE: ProductSeed[] = [
       { name: "TD 3 years", tenure: 36, rates: [rate("7.10", "2026-10-01")] },
       { name: "TD 5 years", tenure: 60, rates: [rate("7.50", "2025-10-01"), rate("7.40", "2026-04-01", "owner"), rate("7.50", "2026-10-01")] },
     ],
-    custom: [BRANCH, { label: "Interest payout", type: "Dropdown", options: ["Yearly", "To bank"] }] },
+    custom: [{ label: "Interest payout", type: "Dropdown", options: ["Yearly", "To bank"] }] },
   { name: "KVP", productType: "PoKvp", partner: "Post Office", invoiceRule: "None", payModes: ["OneTime"], lockIn: 30, fields: PO_FIELDS, required: ["policyNumber", "commencement"],
     schemes: [{ name: "KVP", tenure: 115, rates: [rate("7.50", "2026-10-01")] }] },
   { name: "NSC", productType: "PoNsc", partner: "Post Office", invoiceRule: "None", payModes: ["OneTime"], lockIn: 60, premature: false, fields: PO_FIELDS, required: ["policyNumber", "commencement"],

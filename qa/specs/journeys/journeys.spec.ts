@@ -53,6 +53,14 @@ test("[J1][PROP-05] lead → quotation → proposal → policy → reminder → 
   const ppt = page.getByLabel(/^Premium paying term/);
   if (await ppt.count()) await ppt.fill("10");
   await page.getByLabel(/^Date of commencement/).fill(dmy(doc));
+  // The plan asks for bank details (Settings → Products and schemes), so issuing needs them.
+  const bank = { holder: "Journey QA", bank: "State Bank of India", branch: "Anna Nagar", ifsc: "SBIN0001234", accountNo: "123456789012", micr: "600002001" };
+  for (const [key, value] of Object.entries(bank)) {
+    const box = page.locator(`input[name="bank_${key}"]`);
+    if (await box.count()) await box.fill(value);
+  }
+  const type = page.locator('select[name="bank_accountType"]');
+  if (await type.count()) await type.selectOption({ index: 1 });
   await page.getByLabel(/number \(leave blank until issued\)/).fill(policyNo);
   await page.getByRole("button", { name: "Save proposal" }).click();
   await shell.confirmSave();

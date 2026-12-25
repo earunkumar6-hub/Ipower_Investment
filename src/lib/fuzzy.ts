@@ -21,17 +21,30 @@ const TARGETS = {
   quotation: { table: "Quotation", column: "customerName" },
   proposal: { table: "Proposal", column: "customerName" },
   payment: { table: "Payment", column: "payerName" },
+  directBill: { table: "DirectBill", column: "payerName" },
+  esevai: { table: "ServiceTransaction", column: "customerName" },
+  vendor: { table: "Vendor", column: "name" },
+  billGroup: { table: "BillGroup", column: "name" },
+  ticket: { table: "Ticket", column: "title" },
 } as const;
 
 export type FuzzyKind = keyof typeof TARGETS;
 export type Fuzzy = Partial<Record<FuzzyKind, string[]>>;
 
-/** Ids of the tenant's rows whose name is close to `q`, best match first, for each kind asked for. */
+/**
+ * Ids of the tenant's rows whose name is close to `q`, best match first, for each kind asked for. A fallback only
+ * (owner, 25 Dec 2026): a kind with a name containing `q` gets none, so near matches never crowd out exact ones.
+ */
 export async function fuzzyMatches(tenantId: string, q: string | undefined, kinds: FuzzyKind[]): Promise<Fuzzy> {
   const term = q?.trim();
   if (!term || term.length < FUZZY_MIN_LENGTH) return {};
   const found = await Promise.all(kinds.map(async (kind) => {
     const { table, column } = TARGETS[kind];
+    const exact = await prisma.$queryRawUnsafe<unknown[]>(
+      `SELECT 1 FROM "${table}" WHERE "tenantId" = $1 AND "${column}" ILIKE $2 LIMIT 1`,
+      tenantId, `%${term.replace(/[\\%_]/g, "\\$&")}%`,
+    );
+    if (exact.length) return [kind, []] as const;
     // `<%` uses the trigram index and the threshold set for this transaction; ordering is by the same similarity.
     const [, rows] = await prisma.$transaction([
       prisma.$executeRawUnsafe(`SELECT set_config('pg_trgm.word_similarity_threshold', '${FUZZY_THRESHOLD}', true)`),

@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { ExportButton } from "@/components/export-button";
+import { ListSearch } from "@/components/list-search";
+import { fuzzyMatches } from "@/lib/fuzzy";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -16,9 +18,10 @@ import { cn } from "@/lib/utils";
 import { ExpenseForm } from "./expense-form";
 import { ExpenseRowActions } from "./row-actions";
 
-export default async function ExpensesPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+export default async function ExpensesPage({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string }> }) {
   const user = await requirePermission("Expense.View");
-  const { tab, where } = expenseFilter(user, await searchParams);
+  const sp = await searchParams;
+  const { tab, q, where } = expenseFilter(user, sp, await fuzzyMatches(user.tenantId, sp.q, ["vendor"]));
   const [expenses, users, purposes, accounts] = await Promise.all([
     db.expense.findMany({
       where,
@@ -43,7 +46,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <PageHeader title="Expenses" user={user} actions={<ExportButton report="expenses" user={user} params={{ tab }} />} />
+      <PageHeader title="Expenses" user={user} actions={<ExportButton report="expenses" user={user} params={{ tab, q }} />} />
       <div className="mb-4 flex items-start gap-4">
         <ExpenseForm categories={purposes} accounts={accounts.map((a) => ({ id: a.id, label: a.type === "Cash" ? "Office cash" : accountLabel(a), cash: a.type === "Cash" }))} today={isoDate(istToday())} userName={user.name} />
         <div className="w-96 shrink-0 rounded-xl border bg-white p-4 text-sm">
@@ -66,12 +69,13 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
         <div className="mb-3 flex items-center gap-1 border-b">
           <h2 className="mr-4 pb-2 font-semibold">Expenses</h2>
           {TABS.filter(([k]) => k !== "approve" || hasPermission(user.role, "Expense.Approve")).map(([key, label]) => (
-            <Link key={key} href={`/expenses?tab=${key}`}
+            <Link key={key} href={`/expenses?${new URLSearchParams({ tab: key, ...(q && { q }) })}`}
               className={cn("-mb-px border-b-2 px-3 pb-2 text-sm", tab === key ? "border-brand-600 font-medium text-brand-700" : "border-transparent text-muted-foreground hover:text-foreground")}>
               {label}
             </Link>
           ))}
         </div>
+        <ListSearch q={q} label="Vendor, purpose, expense or bill no." />
         <Table>
           <TableHeader>
             <TableRow>

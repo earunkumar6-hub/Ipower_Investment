@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { MAX_ATTACHMENT_BYTES } from "@/lib/attachment-rules";
+import { compressField } from "@/lib/compress-image";
 import { raiseTicket } from "../actions";
 
 const PRIORITIES = [
@@ -32,9 +33,10 @@ export function TicketForm({ screens }: { screens: string[] }) {
   }, { ok: false });
   const err = state.fieldErrors ?? {};
 
-  function onSubmit(e: FormEvent<HTMLFormElement>) {
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault(); // keeps the input on an error (React 19 would reset the form)
     const form = new FormData(e.currentTarget);
+    await compressField(form, "screenshot");
     const file = form.get("screenshot");
     // The server only accepts uploads up to 6 MB; a bigger file would break the page instead of showing this.
     const problem = file instanceof File && file.size > MAX_ATTACHMENT_BYTES ? "Screenshot must be 5 MB or smaller" : null;

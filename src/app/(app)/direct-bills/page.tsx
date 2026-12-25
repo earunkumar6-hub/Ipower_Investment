@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { ListSearch } from "@/components/list-search";
+import { fuzzyMatches, nameLike, numberLike } from "@/lib/fuzzy";
+import { fuzzyIds } from "@/lib/lists";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -14,11 +17,13 @@ import { seesAllRecords } from "@/lib/permissions";
 import { requirePermission } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
-export default async function DirectBillsPage() {
+export default async function DirectBillsPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const user = await requirePermission("Receipt.View");
+  const q = (await searchParams).q?.trim();
+  const fuzzy = await fuzzyMatches(user.tenantId, q, ["directBill"]);
   const [bills, users] = await Promise.all([
     db.directBill.findMany({
-      where: { tenantId: user.tenantId, ...(!seesAllRecords(user.role) && { createdById: user.id }) },
+      where: { tenantId: user.tenantId, ...(!seesAllRecords(user.role) && { createdById: user.id }), ...(q && { OR: [...nameLike("payerName", q), ...numberLike("payerMobile", q, false), ...numberLike("billNo", q), ...fuzzyIds(fuzzy.directBill)] }) },
       include: { customer: { select: { id: true, name: true } } },
       orderBy: [{ billDate: "desc" }, { createdAt: "desc" }],
       take: 100,
@@ -34,6 +39,7 @@ export default async function DirectBillsPage() {
         <Link href="/direct-bills/new" className={cn(buttonVariants(), "bg-brand-600 hover:bg-brand-700")}>New direct bill</Link>
       </>} />
       <div className="rounded-xl border bg-white p-4">
+        <ListSearch q={q} label="Name, mobile or bill no." />
         <Table>
           <TableHeader>
             <TableRow>
@@ -60,7 +66,7 @@ export default async function DirectBillsPage() {
                 </TableCell>
               </TableRow>
             ))}
-            {bills.length === 0 && <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground">No direct bills yet</TableCell></TableRow>}
+            {bills.length === 0 && <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground">{q ? "Nothing matches the search" : "No direct bills yet"}</TableCell></TableRow>}
           </TableBody>
         </Table>
       </div>

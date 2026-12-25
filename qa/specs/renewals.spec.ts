@@ -150,7 +150,7 @@ test("[REN-21] Due Excel has the agreed 9 columns, '25 Oct 2026' dates, ₹ amou
   expect(rows.map((x) => String(x.getCell(4).value))).toEqual(screenPolicies);
   expect(ws.getColumn(5).numFmt).toBe("dd mmm yyyy");
   expect(ws.getColumn(6).numFmt).toContain("₹");
-  for (const x of rows) expect(String(x.getCell(2).value)).toMatch(/^\d{2}x+\d{2}$/); // masked phone
+  for (const x of rows) expect(String(x.getCell(2).value)).toMatch(/^\d{10}$/); // phone in full (owner, 24 Nov 2026)
 });
 
 test("[REN-22] Paid tab Excel columns (documented – Q6)", async ({ page, loginAs }) => {

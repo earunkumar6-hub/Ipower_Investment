@@ -46,9 +46,9 @@ test("[RPT-06] customer list Excel has every customer and every customer column"
   const { header, rows } = sheetRows(wb.worksheets[0]);
   expect(rows.length).toBe(await db.customer.count());
   for (const col of ["Email", "Address", "PAN", "Aadhaar", "Consent taken", "Staff", "Added on"]) expect(header).toContain(col);
-  // Mobiles masked in exports.
+  // Mobiles in full in exports (owner, 24 Nov 2026).
   const mobileCols = header.map((h, i) => (/mobile|whatsapp/i.test(h) ? i + 1 : 0)).filter(Boolean);
-  for (const r of rows) for (const c of mobileCols) { const v = String(r.getCell(c).value ?? ""); if (v) expect(v).toMatch(/x{4,}/); }
+  for (const r of rows) for (const c of mobileCols) { const v = String(r.getCell(c).value ?? ""); if (v) expect(v).not.toMatch(/x{4,}/); }
 });
 
 test("[RPT-05] a one-customer download has no owner-paid slips", async ({ page, loginAs, db }) => {

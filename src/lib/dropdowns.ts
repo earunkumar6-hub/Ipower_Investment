@@ -6,6 +6,7 @@ import type { Tx } from "@/lib/db";
 
 export const DROPDOWN_LISTS = {
   expensePurpose: "Expense purposes",
+  postOfficeBranch: "Post office branches", // picked on post office proposals
   // Quotation products now come from Settings → Products and schemes (`QUOTE_GROUPS`, #12); old `quotationCategory` rows are unused.
   attachmentQuotation: "File types – quotations",
   attachmentProposal: "File types – proposals",
@@ -17,6 +18,7 @@ export const OTHER = "Other";
 
 /** Starting values for a new agency (the migrations add the same for existing ones). */
 export const DEFAULT_DROPDOWN_VALUES: Record<DropdownList, string[]> = {
+  postOfficeBranch: [], // the agency adds its own
   expensePurpose: ["Stationery", "Rent", "Utilities", "Travel", "Repairs", "Equipment", "Office", "Staff salary", "Marketing", "Pooja", "Customer incentives", "Bank charges"],
   attachmentQuotation: ["Health declaration", "Brochure"],
   attachmentProposal: ["Aadhaar", "PAN", "Photo", "Proposal form"],

@@ -2,7 +2,7 @@ import { CustomerPage, CustomersList } from "../pages/customer-page";
 import { resetDb } from "../support/db";
 import { expect, stamp, test } from "../support/fixtures";
 
-// Customer lifecycle: list, search, filter, edit, Aadhaar / PAN duplicates, add product, delete rules.
+// Customer lifecycle: list, search, filter, edit, Aadhaar / PAN, add product, delete rules.
 test.beforeAll(async () => resetDb());
 
 const pan = (n: string) => `QAPAN${n.padStart(4, "0").slice(-4)}Q`;
@@ -104,42 +104,39 @@ test.describe("Aadhaar / PAN (#3, #8)", () => {
     await expect(d.getByRole("button", { name: "Save" })).toBeDisabled();
   });
 
-  test("[CUST-12] a new valid PAN is saved and shown masked", async ({ page, loginAs, db }) => {
+  test("[CUST-12] a new valid PAN is saved and shown in full", async ({ page, loginAs, db }) => {
     const c = await db.customer.findFirstOrThrow({ where: { name: "Kavitha S" } });
     await loginAs("admin");
     const cp = new CustomerPage(page);
     await cp.goto(c.id, c.name);
     await cp.saveIdentity({ pan: pan("1001") });
-    await expect.poll(async () => (await db.customer.findUniqueOrThrow({ where: { id: c.id } })).panMasked).toBeTruthy();
-    const row = await db.customer.findUniqueOrThrow({ where: { id: c.id } });
-    expect(row.panMasked).not.toBe(pan("1001"));
+    await expect.poll(async () => (await db.customer.findUniqueOrThrow({ where: { id: c.id } })).panNo).toBe(pan("1001"));
     await page.reload();
-    await expect(page.getByText(pan("1001"))).toHaveCount(0);
+    await expect(page.getByText(pan("1001")).first()).toBeVisible();
   });
 
-  test("[CUST-11] a PAN that belongs to another customer opens the duplicate pop-up and is not saved", async ({ page, loginAs, db }) => {
+  test("[CUST-11] a PAN another customer already has is saved too (owner, 24 Nov 2026)", async ({ page, loginAs, db }) => {
     const other = await db.customer.findFirstOrThrow({ where: { name: "Gayathri V" } });
     await loginAs("admin");
     const cp = new CustomerPage(page);
     await cp.goto(other.id, other.name);
     await cp.saveIdentity({ pan: pan("1001") }); // already saved on Kavitha S (CUST-12)
-    await expect(cp.duplicateDialog()).toBeVisible();
-    await expect(cp.duplicateDialog()).toContainText("Kavitha S");
-    expect((await db.customer.findUniqueOrThrow({ where: { id: other.id } })).panHash).toBeNull();
+    await expect.poll(async () => (await db.customer.findUniqueOrThrow({ where: { id: other.id } })).panNo).toBe(pan("1001"));
+    await expect(cp.duplicateDialog()).toBeHidden();
   });
 
-  test("[CUST-13] an Aadhaar that belongs to another customer is refused", async ({ page, loginAs, db }) => {
+  test("[CUST-13] an Aadhaar another customer already has is saved too (owner, 24 Nov 2026)", async ({ page, loginAs, db }) => {
     const a = await db.customer.findFirstOrThrow({ where: { name: "Lakshmi P" } });
     const b = await db.customer.findFirstOrThrow({ where: { name: "Logesh P" } });
     await loginAs("admin");
     const cp = new CustomerPage(page);
     await cp.goto(a.id, a.name);
     await cp.saveIdentity({ aadhaar: "234567890124" });
-    await expect.poll(async () => (await db.customer.findUniqueOrThrow({ where: { id: a.id } })).aadhaarLast4).toBe("0124");
+    await expect.poll(async () => (await db.customer.findUniqueOrThrow({ where: { id: a.id } })).aadhaarNo).toBe("234567890124");
     await cp.goto(b.id, b.name);
     await cp.saveIdentity({ aadhaar: "234567890124" });
-    await expect(cp.duplicateDialog()).toBeVisible();
-    expect((await db.customer.findUniqueOrThrow({ where: { id: b.id } })).aadhaarHash).toBeNull();
+    await expect.poll(async () => (await db.customer.findUniqueOrThrow({ where: { id: b.id } })).aadhaarNo).toBe("234567890124");
+    await expect(cp.duplicateDialog()).toBeHidden();
   });
 
   test("[VAL-03] PAN must be AAAAA9999A", async ({ page, loginAs, db }) => {
@@ -149,7 +146,7 @@ test.describe("Aadhaar / PAN (#3, #8)", () => {
     await cp.goto(c.id, c.name);
     const d = await cp.saveIdentity({ pan: "ABCD1234E" });
     await expect(d.getByText(/PAN/i).last()).toBeVisible();
-    expect((await db.customer.findUniqueOrThrow({ where: { id: c.id } })).panHash).toBeNull();
+    expect((await db.customer.findUniqueOrThrow({ where: { id: c.id } })).panNo).toBeNull();
   });
 
   test("[VAL-04] Aadhaar: 12 digits, not starting with 0 or 1, correct check digit (D-07)", async ({ page, loginAs, db }) => {
@@ -164,7 +161,7 @@ test.describe("Aadhaar / PAN (#3, #8)", () => {
       await answered;
       return d;
     };
-    const stored = async () => (await db.customer.findUniqueOrThrow({ where: { id: c.id } })).aadhaarHash;
+    const stored = async () => (await db.customer.findUniqueOrThrow({ where: { id: c.id } })).aadhaarNo;
     const d = await tryAadhaar("23456789012"); // 11 digits
     await expect(d.getByText(/not valid/i).first()).toBeVisible();
     expect(await stored(), "11 digits accepted").toBeNull();
@@ -194,7 +191,6 @@ test.describe("Products on a customer", () => {
     await page.getByLabel("Product *").selectOption(rd.id);
     await page.getByLabel(/^Scheme \/ tenure/).selectOption({ index: 1 });
     await page.getByLabel(/Policy \/ account number/).fill(acct);
-    await page.getByLabel(/^Post office branch/).selectOption({ index: 1 }); // a custom list field
     await page.getByLabel(/^Amount/).fill("500");
     await page.getByLabel(/^Pay mode/).selectOption("Monthly");
     await page.getByLabel(/^Date of commencement/).fill(new Date().toLocaleDateString("en-GB"));

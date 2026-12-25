@@ -9,25 +9,18 @@ import { removeAttachment, uploadAttachment } from "@/app/(app)/attachments/acti
 import type { ActionResult } from "@/app/(app)/leads/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { compressImage, DOC_MAX_SIDE, jpegName, readImage, toJpeg } from "@/lib/compress-image";
 import { ID_COPY_MAX_BYTES, ID_COPY_RULE, isIdCopy, isSmallJpeg, MAX_ATTACHMENT_BYTES } from "@/lib/attachment-rules";
 
 /** A JPG of 50 KB or smaller from any photo: scaled down and re-compressed in the browser. */
 async function shrinkToJpeg(file: File): Promise<File | null> {
-  const img = await createImageBitmap(file, { imageOrientation: "from-image" }).catch(() => null); // phone photos stay upright
+  const img = await readImage(file);
   if (!img) return null;
-  const canvas = document.createElement("canvas");
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return null;
-  let scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+  let scale = Math.min(1, DOC_MAX_SIDE / Math.max(img.width, img.height));
   for (let i = 0; i < 12; i++, scale *= 0.8) {
-    canvas.width = Math.max(1, Math.round(img.width * scale));
-    canvas.height = Math.max(1, Math.round(img.height * scale));
-    ctx.fillStyle = "#fff"; // transparent PNG areas become white, not black
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
     for (const quality of [0.8, 0.65, 0.5]) {
-      const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", quality));
-      if (blob && blob.size <= ID_COPY_MAX_BYTES) return new File([blob], `${file.name.replace(/\.[^.]+$/, "")}.jpg`, { type: "image/jpeg" });
+      const blob = await toJpeg(img, scale, quality);
+      if (blob && blob.size <= ID_COPY_MAX_BYTES) return new File([blob], jpegName(file.name), { type: "image/jpeg" });
     }
   }
   return null;
@@ -45,8 +38,11 @@ async function prepareUpload(form: FormData): Promise<string | null> {
     form.set("file", small);
     return null;
   }
+  // Other photos are compressed too.
+  const ready = await compressImage(file);
+  form.set("file", ready);
   // The server only accepts uploads up to 6 MB; a bigger file would break the page instead of showing this.
-  if (file.size > MAX_ATTACHMENT_BYTES) return "File must be 5 MB or smaller";
+  if (ready.size > MAX_ATTACHMENT_BYTES) return "File must be 5 MB or smaller";
   return null;
 }
 

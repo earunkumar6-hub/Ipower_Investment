@@ -9,10 +9,14 @@ import { advanceStage, canActOn } from "@/lib/leads";
 import { createPolicyWithSchedule } from "@/lib/policies";
 import { BILLED_FROM_AMOUNT, isHealthCover, isPostal, isPostalInvestmentType, missingInsuranceDetails, needsSipDay, rateOn } from "@/lib/products";
 import { audit } from "@/lib/audit";
+import { decryptJson, EncryptionKeyMissing, encryptJson } from "@/lib/crypto";
+import { resolveDropdown } from "@/lib/dropdowns";
+import { customerByMobile, pickSecondHolder } from "@/lib/holders";
+import { readExtras } from "@/lib/product-extras";
 import { AADHAAR_MESSAGE, isValidAadhaar, type Duplicate, duplicateCompanyCif, duplicateMessage, aadhaarText, fmtAadhaar, identityData, PAN_RE, panText } from "@/lib/identity";
 import { maskMobile } from "@/lib/lead-labels";
 import { authorize, type SessionUser } from "@/lib/session";
-import { policyNumberLabel } from "./labels";
+import { PO_BRANCH, policyNumberLabel } from "./labels";
 
 /** Refuses an issue inside its transaction, rolling back everything written so far. */
 class IssueRefused extends Error {
@@ -291,6 +295,11 @@ export async function saveProposal(prev: ActionResult, form: FormData): Promise<
     if (!r.ok) return stop(r);
     saved.push("policy details");
   }
+  if (form.has("extras")) {
+    const r = await saveProductFields(form, issuing);
+    if (!r.ok) return stop(r);
+    saved.push("product details");
+  }
   if (form.has("jointAccount")) {
     const r = await saveJointAccount(prev, form);
     if (!r.ok) return stop(r);
@@ -315,9 +324,65 @@ export async function saveProposal(prev: ActionResult, form: FormData): Promise<
   return issued.ok ? { ...issued, message: "Policy issued; customer and renewals created" } : stop({ ...issued, error: `Policy not issued: ${issued.error}` });
 }
 
-/** The customer whose main or extra mobile this is (oldest first). */
-function customerByMobile(tx: Tx, tenantId: string, mobile: string) {
-  return tx.customer.findFirst({ where: { tenantId, OR: [{ mobile }, { mobiles: { some: { number: mobile } } }] }, orderBy: { createdAt: "asc" } });
+/**
+ * What the product asks for in Settings (nominee, custom fields, bank details) and, for a post office scheme, the
+ * branch. A required one may be left blank until the policy number is entered.
+ */
+async function saveProductFields(form: FormData, issuing: boolean): Promise<ActionResult> {
+  const user = await authorize("Proposal.Create");
+  const proposalId = String(form.get("proposalId") ?? "");
+  return db.$transaction(async (tx): Promise<ActionResult> => {
+    const r = await loadProposal(tx, user, proposalId);
+    if ("error" in r) return { ok: false, error: r.error };
+    const { p } = r;
+    if (p.status === "Issued") return { ok: false, error: "Policy already issued" };
+    const product = p.productId ? await tx.product.findUnique({ where: { id: p.productId }, include: { customFields: { orderBy: { sort: "asc" } } } }) : null;
+
+    const before = (p.customValues ?? {}) as Record<string, string | number>;
+    const savedBank = p.bankDetailsEnc ? decryptJson<Record<string, string>>(p.bankDetailsEnc) : null;
+    // A proposal without a catalogue product keeps what it has; only the post office branch applies to it.
+    const extras = product ? readExtras(form, product, issuing, savedBank) : null;
+    if (extras && "error" in extras) return { ok: false, error: extras.error, fieldErrors: { [extras.field]: extras.error } };
+
+    const values = { ...before };
+    for (const f of product?.customFields ?? []) delete values[f.label];
+    Object.assign(values, extras?.customValues);
+    if (form.has("poBranch")) {
+      delete values[PO_BRANCH];
+      const picked = String(form.get("poBranch"));
+      if (picked && picked === before[PO_BRANCH]) values[PO_BRANCH] = picked; // kept even if since removed from the list
+      else if (picked) {
+        const branch = await resolveDropdown(tx, user, "postOfficeBranch", picked, String(form.get("poBranchOther") ?? ""));
+        if ("error" in branch) return { ok: false, error: branch.error };
+        values[PO_BRANCH] = branch.value;
+      }
+    }
+
+    const data: Prisma.ProposalUpdateInput = {};
+    const changed: string[] = [];
+    if (JSON.stringify(Object.entries(values).sort()) !== JSON.stringify(Object.entries(before).sort())) {
+      data.customValues = values;
+      changed.push("product fields");
+    }
+    if (extras && product?.fields.includes("nominee") && (extras.nominee !== p.nominee || extras.nomineeRelation !== p.nomineeRelation)) {
+      Object.assign(data, { nominee: extras.nominee, nomineeRelation: extras.nomineeRelation });
+      changed.push("nominee");
+    }
+    if (extras?.bank && JSON.stringify(Object.entries(extras.bank).sort()) !== JSON.stringify(Object.entries(savedBank ?? {}).sort())) {
+      try {
+        data.bankDetailsEnc = encryptJson(extras.bank);
+      } catch (e) {
+        if (e instanceof EncryptionKeyMissing) return { ok: false, error: e.message };
+        throw e;
+      }
+      changed.push("bank details");
+    }
+    if (changed.length) {
+      await tx.proposal.update({ where: { id: p.id }, data });
+      await audit(tx, user, { entity: "Proposal", entityId: p.id, action: "Updated", summary: `${p.proposalNo}: ${changed.join(", ")} saved` });
+    }
+    return { ok: true };
+  });
 }
 
 const jointSchema = z.object({
@@ -377,32 +442,16 @@ export async function saveJointAccount(_: ActionResult, form: FormData): Promise
       return { ok: true };
     }
 
-    let second: { id: string; name: string; cifNo: string } | null = null;
-    let message: string | undefined;
-    if (v.secondHolderId) {
-      second = await tx.customer.findFirst({ where: { id: v.secondHolderId, tenantId: user.tenantId }, select: { id: true, name: true, cifNo: true } });
-      if (!second) return { ok: false, error: "Pick the second holder again" };
-    } else {
-      if (!v.secondHolderName && !v.secondHolderMobile) return { ok: false, error: "Pick the second holder, or untick Joint account", fieldErrors: { secondHolderId: "Required" } };
-      if (v.secondHolderName.length < 2) return { ok: false, error: "Enter the second holder's name", fieldErrors: { secondHolderName: "Required" } };
-      if (!v.secondHolderMobile) return { ok: false, error: "Enter the second holder's mobile", fieldErrors: { secondHolderMobile: "Required" } };
-      if (v.secondHolderMobile === p.mobile) return { ok: false, error: "That is the first holder's mobile", fieldErrors: { secondHolderMobile: "Same as first holder" } };
-      const match = await customerByMobile(tx, user.tenantId, v.secondHolderMobile);
-      if (match) {
-        second = { id: match.id, name: match.name, cifNo: match.cifNo };
-        message = `This mobile belongs to customer ${match.name}; linked them as the second holder`;
-      }
-    }
-    if (second && second.id === p.customerId) return { ok: false, error: "The second holder can't be the first holder" };
+    const picked = await pickSecondHolder(tx, user.tenantId, v, { customerId: p.customerId, mobile: p.mobile });
+    if ("error" in picked) return { ok: false, error: picked.error, fieldErrors: { [picked.field]: "Required" } };
+    const { second, message } = picked;
     const unchanged = p.jointAccount && (p.firstHolderCif ?? "") === v.firstHolderCif && (p.secondHolderCif ?? "") === v.secondHolderCif && p.folioNo === folioNo
       && (second ? p.secondHolderId === second.id : !p.secondHolderId && p.secondHolderName === v.secondHolderName && p.secondHolderMobile === v.secondHolderMobile);
     if (unchanged) return { ok: true, message }; // nothing to save or log
 
     if (v.firstHolderCif && v.firstHolderCif === v.secondHolderCif) return { ok: false, error: "The two holders can't have the same CIF", fieldErrors: { secondHolderCif: "Same CIF" } };
     if (postal && v.secondHolderCif) {
-      const secondPerson = second
-        ? { customerId: second.id, mobile: (await tx.customer.findUnique({ where: { id: second.id }, select: { mobile: true } }))?.mobile }
-        : { mobile: v.secondHolderMobile };
+      const secondPerson = second ? { customerId: second.id, mobile: second.mobile } : { mobile: v.secondHolderMobile };
       const duplicate = await duplicateCompanyCif(tx, user.tenantId, p.insurer, v.secondHolderCif, secondPerson, p.id);
       if (duplicate) return { ok: false, error: `${v.secondHolderCif}: ${duplicateMessage(duplicate)}`, duplicate, fieldErrors: { secondHolderCif: "Already used" } };
     }

@@ -13,6 +13,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { isoToDmy } from "@/lib/dates";
 import { SIP_DAYS, sipDateLabel } from "@/lib/products";
 import { saveProposal } from "../actions";
+import { ProductFields, productRows, type ProposalExtras } from "./product-fields";
 
 /** Id of the proposal's one form: the account holders and Aadhaar / PAN boxes join it with the `form` attribute. */
 export const PROPOSAL_FORM = "proposal-form";
@@ -73,7 +74,8 @@ function holderRows(form: FormData): SummaryRow[] {
  * (owner, 3 Nov 2026). Blank policy number: the details are saved and it stays in Proposals; with a number the
  * policy is issued as well.
  */
-export function ProposalForm({ proposalId, payModes, schemes, initial, showPpt, mf, insurance, amountLabel, numberLabel, children }: {
+export function ProposalForm({ proposalId, payModes, schemes, initial, showPpt, mf, insurance, amountLabel, numberLabel, extras, children }: {
+  extras: ProposalExtras;
   proposalId: string; payModes: { value: string; label: string }[]; schemes: Option[]; showPpt: boolean;
   /** Money box label: Premium / Investment amount / Amount (post office schemes other than PLI). */
   amountLabel: string;
@@ -109,6 +111,7 @@ export function ProposalForm({ proposalId, payModes, schemes, initial, showPpt, 
     [startLabel, isoToDmy(String(form.get("startDate") ?? ""))],
     ...(sip ? [["SIP date", form.get("sipDay") ? sipDateLabel(Number(form.get("sipDay"))) : ""] as SummaryRow] : []),
     ...holderRows(form),
+    ...productRows(extras, form),
     ...(form.get("aadhaar") || form.get("pan") || form.get("consent") === "on"
       ? [["Aadhaar / PAN", [form.get("consent") === "on" && "consent taken", aadhaarText(form.get("aadhaar")), panText(form.get("pan"))].filter(Boolean).join(" · ")] as SummaryRow] : []),
     // Mutual funds: the folio row above stands in for the policy number.
@@ -155,6 +158,7 @@ export function ProposalForm({ proposalId, payModes, schemes, initial, showPpt, 
       </div>
       {insurance && <p className="mt-2 text-xs text-muted-foreground">* needed before the policy number can be saved.</p>}
       </div>
+      <ProductFields extras={extras} />
       {children}
       <div className="space-y-2 rounded-lg border p-3">
         <div className="flex flex-wrap items-end gap-2">

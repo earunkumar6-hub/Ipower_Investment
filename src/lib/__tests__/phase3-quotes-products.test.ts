@@ -181,7 +181,6 @@ describe("Add product directly", () => {
   it("checks the product's rules: scheme, pay mode, custom fields, bank details", async () => {
     const p = await td();
     const five = p.schemes.find((s) => s.name === "TD 5 years")!;
-    const branch = p.customFields.find((f) => f.label === "Post office branch")!;
     const base = { customerId: rajesh.id, productId: p.id, schemeId: five.id, amount: "100000", startDate: today, frequency: "OneTime" };
     as(users.divya);
     setAccessOverrides({ User: { "Records.SeeAll": false } }); // #10: only when 'work on every customer' is off
@@ -190,22 +189,21 @@ describe("Add product directly", () => {
     as(users.arun);
     expect((await addProductDirect({ ok: false }, form({ ...base, schemeId: "" }))).fieldErrors).toHaveProperty("schemeId");
     expect((await addProductDirect({ ok: false }, form({ ...base, frequency: "Monthly" }))).error).toMatch(/one-time/i);
-    expect((await addProductDirect({ ok: false }, form(base))).fieldErrors).toHaveProperty(`cf_${branch.id}`);
-    expect((await addProductDirect({ ok: false }, form({ ...base, [`cf_${branch.id}`]: "Nowhere" }))).error).toMatch(/from the list/);
-    const withBranch = { ...base, [`cf_${branch.id}`]: "Mylapore" };
-    expect((await addProductDirect({ ok: false }, form(withBranch))).fieldErrors).toHaveProperty("bank_holder");
+    const payout = p.customFields.find((f) => f.label === "Interest payout")!;
+    expect((await addProductDirect({ ok: false }, form({ ...base, nominee: "Priya", nomineeRelation: "Spouse", [`cf_${payout.id}`]: "Nowhere" }))).error).toMatch(/from the list/);
+    const named = { ...base, nominee: "Priya", nomineeRelation: "Spouse" };
+    expect((await addProductDirect({ ok: false }, form(named))).fieldErrors).toHaveProperty("bank_holder");
     const bank = { bank_holder: "Rajesh Kumar", bank_bank: "SBI", bank_branch: "Mylapore", bank_ifsc: "SBIN0001234", bank_accountNo: "12345" };
-    expect((await addProductDirect({ ok: false }, form({ ...withBranch, ...bank }))).error).toMatch(/6–18 digits/);
+    expect((await addProductDirect({ ok: false }, form({ ...named, ...bank }))).error).toMatch(/6–18 digits/);
   });
 
   it("blank policy number → proposal; its policy keeps the opening rate, encrypted bank details and no bills", async () => {
     const p = await td();
     const five = p.schemes.find((s) => s.name === "TD 5 years")!;
-    const branch = p.customFields.find((f) => f.label === "Post office branch")!;
     as(users.arun);
     const r = await addProductDirect({ ok: false }, form({
-      customerId: rajesh.id, productId: p.id, schemeId: five.id, amount: "100000", startDate: today, frequency: "OneTime", nominee: "Priya Rajesh",
-      [`cf_${branch.id}`]: "Mylapore", bank_holder: "Rajesh Kumar", bank_bank: "SBI", bank_branch: "Mylapore", bank_ifsc: "sbin0001234", bank_accountNo: "223456789012",
+      customerId: rajesh.id, productId: p.id, schemeId: five.id, amount: "100000", startDate: today, frequency: "OneTime", nominee: "Priya Rajesh", nomineeRelation: "Spouse",
+      bank_holder: "Rajesh Kumar", bank_bank: "SBI", bank_branch: "Mylapore", bank_ifsc: "sbin0001234", bank_accountNo: "223456789012",
     }));
     expect(r.ok).toBe(true);
     const prop = await prisma.proposal.findUniqueOrThrow({ where: { id: r.id } });
@@ -217,23 +215,21 @@ describe("Add product directly", () => {
     expect((await issuePolicy({ ok: false }, form({ proposalId: prop.id, policyNumber: no }))).ok).toBe(true);
     const policy = await prisma.policy.findUniqueOrThrow({ where: { tenantId_policyNumber: { tenantId: users.arun.tenantId, policyNumber: no } }, include: { renewals: true } });
     expect([policy.status, policy.productType, policy.rateAtOpen?.toFixed(2), policy.nominee, policy.renewals.length]).toEqual(["Active", "PoTd", "7.50", "Priya Rajesh", 0]);
-    expect(policy.customValues).toEqual({ "Post office branch": "Mylapore" });
+    expect(policy.customValues).toBeNull();
   });
 
   it("with a policy number it is Active at once; RD gets its monthly bills", async () => {
-    const rd = await prisma.product.findFirstOrThrow({ where: { name: "Post Office RD" }, include: { schemes: true, customFields: true } });
+    const rd = await prisma.product.findFirstOrThrow({ where: { name: "Post Office RD" }, include: { schemes: true } });
     as(users.arun);
     const no = `RD T${Date.now() % 100000}`;
     const r = await addProductDirect({ ok: false }, form({
       customerId: rajesh.id, productId: rd.id, schemeId: rd.schemes[0].id, policyNumber: no, amount: "1000", startDate: today, frequency: "Monthly",
-      [`cf_${rd.customFields[0].id}`]: "Chennai GPO",
     }));
     expect(r.ok).toBe(true);
     const policy = await prisma.policy.findUniqueOrThrow({ where: { id: r.id }, include: { renewals: true } });
     expect([policy.status, policy.rateAtOpen?.toFixed(2), policy.renewals.length]).toEqual(["Active", "6.70", 12]);
     expect((await addProductDirect({ ok: false }, form({
       customerId: rajesh.id, productId: rd.id, schemeId: rd.schemes[0].id, policyNumber: no, amount: "1000", startDate: today, frequency: "Monthly",
-      [`cf_${rd.customFields[0].id}`]: "Chennai GPO",
     }))).fieldErrors).toHaveProperty("policyNumber");
   });
 });
@@ -262,3 +258,40 @@ describe("Attachments", () => {
   });
 });
 
+
+describe("Joint account and product details (24 Dec 2026)", () => {
+  const td = () => prisma.product.findFirstOrThrow({ where: { name: "Post Office TD" }, include: { schemes: true } });
+  const bank = { bank_holder: "Rajesh Kumar", bank_bank: "SBI", bank_branch: "Mylapore", bank_ifsc: "SBIN0001234", bank_accountNo: "223456789012" };
+  const direct = async () => {
+    const p = await td();
+    return { customerId: rajesh.id, productId: p.id, schemeId: p.schemes[0].id, amount: "100000", startDate: today, frequency: "OneTime", nominee: "Priya", nomineeRelation: "Spouse", ...bank };
+  };
+
+  it("Add product directly: a new second holder becomes a customer on the policy, or waits on the proposal", async () => {
+    as(users.arun);
+    const base = await direct();
+    expect((await addProductDirect({ ok: false }, form({ ...base, jointAccount: "on" }))).error).toMatch(/second holder/);
+    const holder = { jointAccount: "on", secondHolderName: "Meena Joint", secondHolderMobile: "9000011122" };
+    const waiting = await addProductDirect({ ok: false }, form({ ...base, ...holder }));
+    expect(await prisma.proposal.findUniqueOrThrow({ where: { id: waiting.id } })).toMatchObject({ jointAccount: true, secondHolderName: "Meena Joint", secondHolderId: null });
+    const issued = await addProductDirect({ ok: false }, form({ ...base, ...holder, policyNumber: `TD J${Date.now() % 100000}` }));
+    const policy = await prisma.policy.findUniqueOrThrow({ where: { id: issued.id }, include: { secondHolder: true } });
+    expect(policy.secondHolder?.name).toBe("Meena Joint");
+  });
+
+  it("the proposal saves the branch and nominee, and needs required ones before the number", async () => {
+    as(users.arun);
+    const base = { ...(await direct()), nominee: "", nomineeRelation: "" };
+    const product = await td();
+    const made = await addProductDirect({ ok: false }, form(base));
+    // The owner now asks for a nominee on this product (Settings): the proposal page must too.
+    await prisma.product.update({ where: { id: product.id }, data: { requiredFields: ["policyNumber", "nominee"] } });
+    const save = { proposalId: made.id!, extras: "1", frequency: "OneTime", term: "5", premiumPayingTerm: "", startDate: today, premium: "100000", schemeId: product.schemes[0].id };
+    const number = `TD X${Date.now() % 100000}`;
+    expect((await saveProposal({ ok: false }, form({ ...save, policyNumber: number }))).error).toMatch(/nominee/i);
+    const ok = await saveProposal({ ok: false }, form({ ...save, poBranch: "Other", poBranchOther: "Velachery", nominee: "Priya", nomineeRelation: "Spouse", policyNumber: number }));
+    expect(ok.ok).toBe(true);
+    const policy = await prisma.policy.findFirstOrThrow({ where: { proposalId: made.id } });
+    expect([policy.nominee, policy.customValues]).toEqual(["Priya", { "Post office branch": "Velachery" }]);
+  });
+});

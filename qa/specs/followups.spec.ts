@@ -12,7 +12,8 @@ test("[FUP-01] an overdue call shows as Overdue and pops up for its owner", asyn
   await expect(reminder(page)).toBeVisible(); // pops up on any screen
   expect(overdue).toBeTruthy();
   await page.goto("/followups");
-  await expect(page.getByRole("cell", { name: /^Overdue/ }).first()).toBeVisible();
+  // The pop-up is modal, so the list behind it is hidden from the accessibility tree.
+  await expect(page.getByRole("cell", { name: /^Overdue/, includeHidden: true }).first()).toBeVisible();
 });
 
 test("[FUP-04] No answer needs a new call time", async ({ page, loginAs }) => {

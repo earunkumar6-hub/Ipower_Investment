@@ -4,6 +4,7 @@ import { overdueText } from "@/lib/overdue";
 import type { Tone } from "@/components/status-badge";
 import { addMonths } from "@/lib/dates";
 import { db } from "@/lib/db";
+import { fuzzyMatches } from "@/lib/fuzzy";
 import { companyStatus, depositStatusSelect, nameLookup, type CompanyStatus } from "@/lib/deposit-status";
 import { recordScope, userNames } from "@/lib/leads";
 import { maturityShown, PO_SCHEMES, PRODUCT_SHORT, renewalFilter, type Params } from "@/lib/lists";
@@ -102,7 +103,7 @@ export async function renewalCards(tenantId: string, policyWhere: Prisma.PolicyW
 /** `take` / `skip` page the instalment tabs; `count` and `total` always cover every matching bill (D-04). */
 export async function loadRenewals(user: SessionUser, sp: Params, today: Date, take?: number, skip = 0) {
   await refreshOverdue(user.tenantId, today);
-  const f = renewalFilter(user, sp, today);
+  const f = renewalFilter(user, sp, today, await fuzzyMatches(user.tenantId, sp.q, ["customer"]));
   const include = { customer: { select: { id: true, name: true, mobile: true } } };
   const policyIn = { tenantId: user.tenantId, AND: [f.policyWhere] } satisfies Prisma.PolicyWhereInput;
 

@@ -7,7 +7,8 @@ import type { ActionResult } from "@/app/(app)/leads/actions";
 import { audit, changedOnly } from "@/lib/audit";
 import { EncryptionKeyMissing, encryptJson } from "@/lib/crypto";
 import { addMonths, fmtDate, istToday } from "@/lib/dates";
-import { NOMINEE_RELATIONS } from "@/lib/nominee";
+import { pickSecondHolder } from "@/lib/holders";
+import { readExtras } from "@/lib/product-extras";
 import { db } from "@/lib/db";
 import { AADHAAR_MESSAGE, isValidAadhaar, duplicateCompanyCif, duplicateMessage, fmtAadhaar, identityData, PAN_RE } from "@/lib/identity";
 import { canWorkOn } from "@/lib/leads";
@@ -17,7 +18,7 @@ import { deleteStoredFile } from "@/lib/attachments";
 import { CUSTOMER_IN_USE, inUseReason } from "@/lib/customer-delete";
 import { deletePhoto, photoProblem, savePhoto } from "@/lib/photos";
 import { createPolicyWithSchedule } from "@/lib/policies";
-import { BANK_FIELDS, BILLED_FROM_AMOUNT, isHealthCover, isPostal, isPostalInvestmentType, lockInUntil, missingInsuranceDetails, needsSipDay, PAY_MODE_LABEL, rateOn, type BankField } from "@/lib/products";
+import { BILLED_FROM_AMOUNT, isHealthCover, isPostal, isPostalInvestmentType, lockInUntil, missingInsuranceDetails, needsSipDay, PAY_MODE_LABEL, rateOn } from "@/lib/products";
 import { authorize } from "@/lib/session";
 import { customerVersion } from "@/lib/customer-version";
 import { seesAll } from "@/lib/permissions";
@@ -99,10 +100,13 @@ const addSchema = z.object({
   sipDay: z.string().default(""),
   folioNo: z.string().trim().toUpperCase().max(40, "Folio number is too long").default(""),
   firstHolderCif: z.string().trim().toUpperCase().max(40, "CIF is too long").default(""), // post office only
+  // Joint account: the customer is the first holder.
+  jointAccount: z.enum(["on", "off"]).default("off"),
+  secondHolderId: z.string().trim().default(""),
+  secondHolderName: z.string().trim().max(80).default(""),
+  secondHolderMobile: z.union([z.literal(""), z.string().trim().regex(/^[6-9]\d{9}$/, "Enter a 10-digit mobile number")]).default(""),
+  secondHolderCif: z.string().trim().toUpperCase().max(40, "CIF is too long").default(""),
 });
-
-const IFSC = /^[A-Z]{4}0[A-Z0-9]{6}$/;
-const MICR = /^\d{9}$/;
 
 /**
  * "Add product directly" on a customer: every rule comes from Settings → Products and schemes (pay modes, shown /
@@ -145,11 +149,6 @@ export async function addProductDirect(_: ActionResult, form: FormData): Promise
   const termMonths = scheme?.tenureMonths ?? v.term;
   if (needed("premiumPayingTerm") && !v.premiumPayingTerm) return fail("Enter the premium paying term", { premiumPayingTerm: "Required" });
   if (v.premiumPayingTerm && termMonths && v.premiumPayingTerm > termMonths) return fail("Premium paying term can't be longer than the term", { premiumPayingTerm: "Too long" });
-  if (needed("nominee") && !v.nominee) return fail("Enter the nominee", { nominee: "Required" });
-  // A nominee needs a relationship; "Other" needs it typed.
-  const nomineeRelation = shown("nominee") && v.nominee ? (v.nomineeRelation === "Other" ? v.nomineeRelationOther : v.nomineeRelation) : "";
-  if (shown("nominee") && v.nominee && !nomineeRelation) return fail(v.nomineeRelation === "Other" ? "Type the nominee's relationship" : "Pick the nominee's relationship", { nomineeRelation: "Required" });
-  if (v.nomineeRelation && v.nomineeRelation !== "Other" && !(NOMINEE_RELATIONS as readonly string[]).includes(v.nomineeRelation)) return fail("Pick the nominee's relationship from the list", { nomineeRelation: "Invalid" });
   // Insurance saved straight as a policy needs DOC, sum assured, plan, premium (+ term, PPT for life) – owner, 3 Nov 2026.
   if (v.policyNumber && product.productType === "Insurance") {
     const missing = missingInsuranceDetails({
@@ -169,35 +168,28 @@ export async function addProductDirect(_: ActionResult, form: FormData): Promise
     if (duplicate) return { ok: false, error: `${firstHolderCif}: ${duplicateMessage(duplicate)}`, duplicate, fieldErrors: { firstHolderCif: "Already used" } };
   }
 
-  // Custom fields: cf_<id>
-  const customValues: Record<string, string | number> = {};
-  for (const f of product.customFields) {
-    const raw = String(form.get(`cf_${f.id}`) ?? "").trim();
-    if (!raw) {
-      if (f.required) return fail(`Enter ${f.label}`, { [`cf_${f.id}`]: "Required" });
-      continue;
-    }
-    if (f.type === "Number" && !/^-?\d+(\.\d+)?$/.test(raw)) return fail(`${f.label} must be a number`, { [`cf_${f.id}`]: "Number" });
-    if (f.type === "Date" && !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return fail(`${f.label} must be a date`, { [`cf_${f.id}`]: "Date" });
-    if (f.type === "Dropdown" && !f.options.includes(raw)) return fail(`Pick ${f.label} from the list`, { [`cf_${f.id}`]: "Pick" });
-    customValues[f.label] = f.type === "Number" ? Number(raw) : raw;
+  // Joint account: an existing customer, or a new person who becomes a customer with the policy.
+  const joint = v.jointAccount === "on";
+  let second: { id: string; name: string; mobile: string } | null = null;
+  if (joint) {
+    const picked = await pickSecondHolder(db, user.tenantId, v, { customerId: customer.id, mobile: customer.mobile ?? "" });
+    if ("error" in picked) return fail(picked.error, { [picked.field]: "Required" });
+    second = picked.second;
+  }
+  const secondHolderCif = joint && isPostal(product) ? v.secondHolderCif || null : null;
+  if (secondHolderCif) {
+    if (secondHolderCif === firstHolderCif) return fail("The two holders can't have the same CIF", { secondHolderCif: "Same CIF" });
+    const duplicate = await duplicateCompanyCif(db, user.tenantId, product.partner, secondHolderCif, second ? { customerId: second.id, mobile: second.mobile } : { mobile: v.secondHolderMobile }, "");
+    if (duplicate) return { ok: false, error: `${secondHolderCif}: ${duplicateMessage(duplicate)}`, duplicate, fieldErrors: { secondHolderCif: "Already used" } };
   }
 
-  // Bank details: bank_<field>, encrypted
+  // Nominee, custom fields and bank details, as the product asks for them in Settings.
+  const extras = readExtras(form, product, true);
+  if ("error" in extras) return fail(extras.error, { [extras.field]: extras.error });
   let bankDetailsEnc: string | null = null;
-  if (product.bankDetailsRequired) {
-    const bank: Record<string, string> = {};
-    for (const k of product.bankFields as BankField[]) {
-      const raw = String(form.get(`bank_${k}`) ?? "").trim().toUpperCase();
-      if (!raw) return fail(`Enter the ${BANK_FIELDS[k].toLowerCase()}`, { [`bank_${k}`]: "Required" });
-      if (k === "ifsc" && !IFSC.test(raw)) return fail("IFSC looks like SBIN0001234", { bank_ifsc: "Format" });
-      if (k === "micr" && !MICR.test(raw)) return fail("MICR code is 9 digits", { bank_micr: "Format" });
-      if (k === "accountNo" && !/^\d{6,18}$/.test(raw)) return fail("Account number should be 6–18 digits", { bank_accountNo: "Format" });
-      if (k === "accountType" && raw !== "SAVINGS" && raw !== "CURRENT") return fail("Pick Savings or Current", { bank_accountType: "Pick" });
-      bank[k] = k === "holder" || k === "bank" || k === "branch" ? String(form.get(`bank_${k}`)).trim() : k === "accountType" ? (raw === "SAVINGS" ? "Savings" : "Current") : raw;
-    }
+  if (extras.bank) {
     try {
-      bankDetailsEnc = encryptJson(bank);
+      bankDetailsEnc = encryptJson(extras.bank);
     } catch (e) {
       if (e instanceof EncryptionKeyMissing) return fail(e.message);
       throw e;
@@ -208,16 +200,23 @@ export async function addProductDirect(_: ActionResult, form: FormData): Promise
     productType: product.productType, partner: product.partner,
     // Post office accounts show their scheme ("TD 5 years"); insurance and funds their product name.
     productName: product.productType === "Insurance" || product.productType === "MutualFund" || !scheme ? product.name : scheme.name,
-    productId: product.id, schemeId: scheme?.id ?? null, frequency: v.frequency, startDate: v.startDate, sipDay, folioNo: product.productType === "MutualFund" ? v.folioNo || null : null, firstHolderCif, termMonths,
-    premiumPayingTermMonths: shown("premiumPayingTerm") ? v.premiumPayingTerm : null, nominee: shown("nominee") ? v.nominee || null : null, nomineeRelation: nomineeRelation || null,
+    productId: product.id, schemeId: scheme?.id ?? null, secondHolderCif, frequency: v.frequency, startDate: v.startDate, sipDay, folioNo: product.productType === "MutualFund" ? v.folioNo || null : null, firstHolderCif, termMonths,
+    premiumPayingTermMonths: shown("premiumPayingTerm") ? v.premiumPayingTerm : null, nominee: extras.nominee, nomineeRelation: extras.nomineeRelation,
     rateAtOpen: scheme ? rateOn(scheme.rates, v.startDate)?.rate ?? null : null,
-    customValues: Object.keys(customValues).length ? customValues : undefined, bankDetailsEnc,
+    customValues: Object.keys(extras.customValues).length ? extras.customValues : undefined, bankDetailsEnc,
   };
 
   try {
     if (v.policyNumber) {
       const policy = await db.$transaction(async (tx) => {
+        const secondHolderId = !joint ? null : second?.id ?? (await tx.customer.create({
+          data: {
+            tenantId: user.tenantId, name: v.secondHolderName, mobile: v.secondHolderMobile, ownerId: customer.ownerId,
+            mobiles: { create: [{ tenantId: user.tenantId, number: v.secondHolderMobile, isWhatsApp: false, sort: 0 }] },
+          },
+        })).id;
         const created = await createPolicyWithSchedule(tx, {
+          secondHolderId,
           tenantId: user.tenantId, customerId: customer.id, ownerId: customer.ownerId, policyNumber: v.policyNumber!, premiumAmount: amount,
           sumAssured: v.sumAssured || null, invoiceRule: product.invoiceRule, ...details,
         });
@@ -232,6 +231,7 @@ export async function addProductDirect(_: ActionResult, form: FormData): Promise
       data: {
         tenantId: user.tenantId, proposalNo: await nextNumber(tx, user.tenantId, "proposal"), customerId: customer.id, customerName: customer.name,
         mobile: customer.mobile, insurer: partner, premium: amount, sumInsured: v.sumAssured || null, status: "Draft", ownerId: customer.ownerId, ...proposalDetails,
+        ...(joint && { jointAccount: true, secondHolderId: second?.id ?? null, ...(!second && { secondHolderName: v.secondHolderName, secondHolderMobile: v.secondHolderMobile }) }),
       },
     }));
     revalidatePath("/", "layout");

@@ -96,11 +96,11 @@ describe("Customer 360", () => {
   });
 
   it("bank details show masked; the full account number is never in the page data", async () => {
-    const td = await prisma.product.findFirstOrThrow({ where: { name: "Post Office TD" }, include: { schemes: true, customFields: true } });
+    const td = await prisma.product.findFirstOrThrow({ where: { name: "Post Office TD" }, include: { schemes: true } });
     as(users.arun);
     const r = await addProductDirect({ ok: false }, form({
       customerId: rajesh.id, productId: td.id, schemeId: td.schemes[0].id, policyNumber: `TD T${Date.now() % 100000}`, amount: "50000", startDate: isoDate(today), frequency: "OneTime",
-      [`cf_${td.customFields.find((f) => f.required)!.id}`]: "Mylapore", bank_holder: "Rajesh", bank_bank: "SBI", bank_branch: "Adyar", bank_ifsc: "SBIN0001234", bank_accountNo: "223456789012",
+      nominee: "Priya", nomineeRelation: "Spouse", bank_holder: "Rajesh", bank_bank: "SBI", bank_branch: "Adyar", bank_ifsc: "SBIN0001234", bank_accountNo: "223456789012",
     }));
     expect(r.ok).toBe(true);
     const d = (await loadCustomer360(users.arun as SessionUser, rajesh.id))!;

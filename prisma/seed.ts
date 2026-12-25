@@ -52,7 +52,7 @@ async function main() {
   const tenantId = tenant.id;
   await prisma.paymentOption.createMany({ data: defaultPayOptions(tenantId) });
   await prisma.dropdownOption.createMany({
-    data: Object.entries(DEFAULT_DROPDOWN_VALUES).flatMap(([list, values]) => values.map((value, i) => ({ tenantId, list, value, sort: i + 1 }))),
+    data: Object.entries({ ...DEFAULT_DROPDOWN_VALUES, postOfficeBranch: ["Chennai GPO", "Mylapore", "T. Nagar", "Adyar"] }).flatMap(([list, values]) => values.map((value, i) => ({ tenantId, list, value, sort: i + 1 }))),
   });
 
   // ── Users ──

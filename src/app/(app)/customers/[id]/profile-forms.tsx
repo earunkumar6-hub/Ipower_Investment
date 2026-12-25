@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { DmyDateInput } from "@/components/dmy-date-input";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { compressField, FACE_MAX_SIDE } from "@/lib/compress-image";
 import { submitKeepingValues } from "@/lib/form";
 import { DuplicateCustomerDialog } from "@/components/duplicate-customer-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -19,6 +20,7 @@ export function CustomerPhoto({ customerId, name, initials, hasPhoto }: { custom
   const fileRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const [state, action, pending] = useActionState<ActionResult, FormData>(async (prev, form) => {
+    await compressField(form, "photo", FACE_MAX_SIDE);
     const r = await changeCustomerPhoto(prev, form);
     if (r.ok) {
       toast.success("Photo saved");

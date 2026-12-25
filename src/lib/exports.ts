@@ -8,7 +8,7 @@ import { fmtDate, istDate, istToday } from "@/lib/dates";
 import { db, prisma } from "@/lib/db";
 import { loadDayBook } from "@/lib/daybook-view";
 import { companyStatus, depositStatusSelect, nameLookup } from "@/lib/deposit-status";
-import { esevaiEntries, serviceTime, walletSummary } from "@/lib/esevai-day";
+import { esevaiEntries, searchEntries, serviceTime, walletSummary } from "@/lib/esevai-day";
 import type { Cell, Sheet } from "@/lib/excel";
 import { canApprove, expenseStatusLabel } from "@/lib/expenses";
 import { FOLLOWUP_TABS, loadFollowUps } from "@/lib/followups";
@@ -16,7 +16,7 @@ import { aadhaarText, panText } from "@/lib/identity";
 import { GENDER_LABEL, LEAD_SOURCE_LABEL, LEAD_STAGE_LABEL, LEAD_STATUS_LABEL, maskMobile, OUTCOME_LABEL } from "@/lib/lead-labels";
 import { ownerScope, recordScope, userNames } from "@/lib/leads";
 import {
-  customerFilter, dayBookDate, rangeLabel, expenseFilter, EXPENSE_TABS, leadFilter, MESSAGE_TEMPLATE, monthLabel, type Params,
+  customerFilter, dayBookDate, rangeLabel, expenseFilter, EXPENSE_TABS, leadFilter, MESSAGE_TEMPLATE, messageSearch, monthLabel, type Params,
   pnlMonth, PRODUCT_SHORT, receiptFilter, RENEWAL_TABS, SLIP_STATUS,
 } from "@/lib/lists";
 import { fmtINR, sum } from "@/lib/money";
@@ -456,7 +456,7 @@ export const REPORTS: Record<string, Report> = {
 
   esevai: {
     permission: "Service.Record",
-    async build(user) {
+    async build(user, sp) {
       const today = istToday();
       const [{ txns, recharges }, wallets, accounts] = await Promise.all([
         esevaiEntries(user, today),
@@ -474,7 +474,7 @@ export const REPORTS: Record<string, Report> = {
             columns: [{ header: "Date", type: "date" }, { header: "Time" }, { header: "No." }, { header: "Service" }, { header: "Customer", width: 22 }, { header: "Mobile" },
               { header: "Service no." }, { header: "Transaction no." }, { header: "Paid / deducted", type: "money" }, { header: "Collected", type: "money" }, { header: "Service charge", type: "money" },
               { header: "Mode" }, { header: "Payment ref." }, { header: "Paid from" }, { header: "Notes", width: 24 }],
-            rows: txns.map((t) => [t.txnDate, serviceTime(t), t.txnNo, t.serviceName ?? t.serviceType.name, t.customer?.name ?? t.customerName, t.customerMobile,
+            rows: (await searchEntries(user.tenantId, txns, sp.q)).map((t) => [t.txnDate, serviceTime(t), t.txnNo, t.serviceName ?? t.serviceType.name, t.customer?.name ?? t.customerName, t.customerMobile,
               t.providerRef, t.providerTxnNo, t.walletCost, t.customerAmount, t.profit,
               t.paymentMode, t.reference, `${t.paidVia === "Wallet" ? "" : t.paidVia === "GPay" ? "GPay direct · " : "Net banking direct · "}${account(t.paidFromAccountId)}`, t.notes]),
           },
@@ -498,7 +498,7 @@ export const REPORTS: Record<string, Report> = {
   expenses: {
     permission: "Expense.View",
     async build(user, sp) {
-      const { tab, where } = expenseFilter(user, sp);
+      const { tab, where } = expenseFilter(user, sp, await fuzzyMatches(user.tenantId, sp.q, ["vendor"]));
       const [expenses, users] = await Promise.all([
         db.expense.findMany({ where, include: { vendor: true }, orderBy: [{ expenseDate: "desc" }, { createdAt: "desc" }] }),
         db.user.findMany({ where: { tenantId: user.tenantId }, select: { id: true, name: true } }),
@@ -657,9 +657,9 @@ export const REPORTS: Record<string, Report> = {
 
   messages: {
     permission: "Message.View",
-    async build(user) {
+    async build(user, sp) {
       const [messages, users] = await Promise.all([
-        db.messageLog.findMany({ where: { tenantId: user.tenantId, ...(seesAll(user.role) ? {} : { createdById: user.id }) }, orderBy: { createdAt: "desc" } }),
+        db.messageLog.findMany({ where: { tenantId: user.tenantId, ...(seesAll(user.role) ? {} : { createdById: user.id }), ...messageSearch(sp.q) }, orderBy: { createdAt: "desc" } }),
         db.user.findMany({ where: { tenantId: user.tenantId }, select: { id: true, name: true } }),
       ]);
       return {

@@ -9,13 +9,13 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 
 type Pairs = readonly (readonly [string, string])[];
 type Props = {
-  tab: string; product: string; company?: string; scheme?: string; paidTo: string;
+  tab: string; q?: string; product: string; company?: string; scheme?: string; paidTo: string;
   range: { pick: string; from: string; to: string } | null; showRange: boolean;
   products: Pairs; paidToOptions: Pairs; rangePicks: Pairs; companies: string[]; schemes: [string, string][];
 };
 
 /** Product → company → scheme, and the date range (quick pick or From / To). A broader pick clears the narrower ones; the tab is kept. */
-export function RenewalFilters({ tab, product, company, scheme, paidTo, range, showRange, products, paidToOptions, rangePicks, companies, schemes }: Props) {
+export function RenewalFilters({ tab, q, product, company, scheme, paidTo, range, showRange, products, paidToOptions, rangePicks, companies, schemes }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const custom = range?.pick === "custom";
@@ -27,7 +27,7 @@ export function RenewalFilters({ tab, product, company, scheme, paidTo, range, s
   useEffect(() => { if (chosen && !custom) fromBox.current?.querySelector("input")?.focus(); }, [chosen, custom]);
 
   function go(next: { product?: string; company?: string; scheme?: string; paidto?: string; range?: string; from?: string; to?: string }) {
-    const base = { product, company, scheme, paidto: paidTo, ...(range && (custom ? { from: range.from, to: range.to } : range.pick !== "within" ? { range: range.pick } : {})) };
+    const base = { q, product, company, scheme, paidto: paidTo, ...(range && (custom ? { from: range.from, to: range.to } : range.pick !== "within" ? { range: range.pick } : {})) };
     const merged: Record<string, string | undefined> = { ...base, ...next };
     if ("product" in next) { merged.company = next.company; merged.scheme = next.scheme; }
     if ("range" in next) { merged.from = undefined; merged.to = undefined; }

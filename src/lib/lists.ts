@@ -27,6 +27,13 @@ export const MESSAGE_TEMPLATE: Record<string, string> = {
   ticketAlert: "New ticket (developer alert)",
 };
 
+/** Sent messages search box: the number / address it went to, or words (a name) in the text. */
+export function messageSearch(q: string | undefined): Prisma.MessageLogWhereInput {
+  const term = q?.trim();
+  if (!term) return {};
+  return { OR: [{ to: { contains: term, mode: "insensitive" } }, { body: { contains: term, mode: "insensitive" } }] };
+}
+
 export const SLIP_STATUS: Record<OwnerPaidSlipStatus, [string, Tone]> = {
   CustomerOwes: ["Owner paid – customer owes", "indigo"],
   CollectedReturnToOwner: ["Collected – return to owner", "orange"],
@@ -37,7 +44,7 @@ export const SLIP_STATUS: Record<OwnerPaidSlipStatus, [string, Tone]> = {
 export const monthLabel = (d: Date) => d.toLocaleDateString("en-IN", { month: "short", year: "numeric", timeZone: "UTC" });
 
 /** Rows the typo-tolerant name search (`fuzzyMatches`) found, as an extra OR branch next to the exact matches. */
-const fuzzyIds = (ids?: string[]) => (ids?.length ? [{ id: { in: ids } }] : []);
+export const fuzzyIds = (ids?: string[]) => (ids?.length ? [{ id: { in: ids } }] : []);
 
 export function leadFilter(user: SessionUser, sp: Params, fuzzy: Fuzzy = {}) {
   const status = sp.status && sp.status in LEAD_STATUS_LABEL ? (sp.status as LeadStatus) : undefined;
@@ -165,7 +172,7 @@ export const MATURITY_SCHEMES: ProductType[] = ["PoTd", "PoMis", "PoScss", "PoNs
  * Product → company → scheme. Company and scheme are the insurer/AMC and plan for insurance
  * and mutual funds; for the post office the scheme is the product type (RD, TD, SSA…).
  */
-export function renewalFilter(user: SessionUser, sp: Params, today: Date) {
+export function renewalFilter(user: SessionUser, sp: Params, today: Date, fuzzy: Fuzzy = {}) {
   const tab: RenewalTab = RENEWAL_TABS.find(([k]) => k === sp.tab)?.[0] ?? "due";
   const product = RENEWAL_PRODUCTS.find(([k]) => k === sp.product)?.[0] ?? "all";
   const byCompany = product === "insurance" || product === "mf";
@@ -173,6 +180,7 @@ export function renewalFilter(user: SessionUser, sp: Params, today: Date) {
   const plan = byCompany ? sp.scheme || undefined : undefined;
   const poScheme = product === "po" ? PO_SCHEMES.find((s) => s === sp.scheme) : undefined;
   const scheme = plan ?? poScheme;
+  const q = sp.q?.trim() || undefined;
   const range = renewalRange(tab, sp, today);
   const paidTo = tab === "paid" ? (PAID_TO.find(([k]) => k === sp.paidto)?.[0] ?? "all") : "all";
   const policyWhere: Prisma.PolicyWhereInput = {
@@ -182,6 +190,8 @@ export function renewalFilter(user: SessionUser, sp: Params, today: Date) {
     ...(product === "po" && { productType: poScheme ?? { in: [...PO_SCHEMES] } }),
     ...(company && { partner: company }),
     ...(plan && { productName: plan }),
+    // Search box: customer name (typos allowed). Under AND so it can't replace a customer scope above.
+    ...(q && { AND: [{ customer: { OR: [...nameLike("name", q), ...fuzzyIds(fuzzy.customer)] } }] }),
   };
   // Maturity tab (#20; owner, 20 Oct 2026: every scheme with a maturity, from a month before). Health renews until
   // closed and mutual funds are open-ended, so they have none. Billed policies mature by themselves; one-time deposits
@@ -192,7 +202,7 @@ export function renewalFilter(user: SessionUser, sp: Params, today: Date) {
         status: "Active", termMonths: { not: null }, NOT: { product: { invoiceRule: "UntilClosed" } },
       }
     : null;
-  const filterLabel = [RENEWAL_PRODUCTS.find(([k]) => k === product)?.[1], company, poScheme ? PRODUCT_SHORT[poScheme] : plan, range && rangeLabel(range)].filter(Boolean).join(" · ")
+  const filterLabel = [RENEWAL_PRODUCTS.find(([k]) => k === product)?.[1], company, poScheme ? PRODUCT_SHORT[poScheme] : plan, range && rangeLabel(range), q && `Name "${q}"`].filter(Boolean).join(" · ")
     + (paidTo === "all" ? "" : ` · ${paidTo === "pending" ? "not yet paid" : "paid"} to Post office / insurer`);
   const where: Prisma.RenewalItemWhereInput = {
     tenantId: user.tenantId,
@@ -204,7 +214,7 @@ export function renewalFilter(user: SessionUser, sp: Params, today: Date) {
     ...(paidTo !== "all" && PAID_TO_WHERE[paidTo]),
   };
   const orderBy: Prisma.RenewalItemOrderByWithRelationInput = tab === "paid" ? { paidOn: "desc" } : { dueDate: "asc" };
-  return { tab, product, company, scheme, paidTo, range, policyWhere, where, orderBy, maturityWhere, filterLabel };
+  return { tab, q, product, company, scheme, paidTo, range, policyWhere, where, orderBy, maturityWhere, filterLabel };
 }
 
 /**
@@ -220,15 +230,20 @@ export function maturityShown(p: { productType: ProductType }, date: Date, today
 export const EXPENSE_TABS = [["all", "All"], ["approve", "Waiting for my approval"], ["repay", "To be repaid"]] as const;
 
 /** The "approve" tab is narrowed further with canApprove() after the query. */
-export function expenseFilter(user: SessionUser, sp: Params) {
+export function expenseFilter(user: SessionUser, sp: Params, fuzzy: Fuzzy = {}) {
   const tab = EXPENSE_TABS.find(([k]) => k === sp.tab)?.[0] ?? "all";
+  const q = sp.q?.trim() || undefined;
   const where: Prisma.ExpenseWhereInput = {
     tenantId: user.tenantId,
+    ...(q && { AND: [{ OR: [
+      ...nameLike("description", q), ...numberLike("expenseNo", q), ...numberLike("billNo", q),
+      { vendor: { OR: [...nameLike("name", q), ...fuzzyIds(fuzzy.vendor)] } },
+    ] }] }),
     ...(seesAllRecords(user.role) ? {} : { createdById: user.id }),
     ...(tab === "approve" && { status: "Waiting" as const }),
     ...(tab === "repay" && { repaymentStatus: "ToBeRepaid" as const, status: { in: ["Saved" as const, "Approved" as const] } }),
   };
-  return { tab, where };
+  return { tab, q, where };
 }
 
 export const RECEIPT_TABS = [["customer", "Customer receipts"], ["owner", "Owner-paid receipts"], ["combined", "Combined receipts"], ["family", "Family grouped receipts"]] as const;

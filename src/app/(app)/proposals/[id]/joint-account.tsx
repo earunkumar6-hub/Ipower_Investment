@@ -17,8 +17,11 @@ type Picked = { id: string; name: string; cifNo: string; mobile: string };
  * name or mobile) or a new person (name + mobile), who becomes a customer when the policy is issued.
  * Its boxes belong to the proposal's one form (`form` attribute) and are saved by "Save proposal".
  */
-export function JointAccountPanel({ issued, first, joint, second, newSecond, cifs, kind, folio }: {
+export function JointAccountPanel({ issued, first, joint, second, newSecond, cifs, kind, folio, formId = PROPOSAL_FORM, saveLabel = "Save proposal" }: {
   issued: boolean;
+  /** The form its boxes belong to, and that form's button. */
+  formId?: string;
+  saveLabel?: string;
   /** Post office: company CIF boxes; mutual fund: folio number; insurance: neither (owner, 3 Nov 2026). */
   kind: "postal" | "mf" | "other";
   folio: string | null;
@@ -64,20 +67,20 @@ export function JointAccountPanel({ issued, first, joint, second, newSecond, cif
 
   return (
     <div className="space-y-3 rounded-lg border p-3 text-sm">
-      <input type="hidden" form={PROPOSAL_FORM} name="jointAccount" value={on ? "on" : "off"} />
+      <input type="hidden" form={formId} name="jointAccount" value={on ? "on" : "off"} />
       <h3 className="font-medium">Account holders</h3>
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1"><div className="text-xs text-muted-foreground">{on ? "First holder name" : "Holder name"}</div><div>{firstLine}</div></div>
         {postal && (
           <div className="space-y-1">
             <Label htmlFor="jh-cif1" className="text-xs">{on ? "First holder CIF" : "Holder CIF"} (given by the post office)</Label>
-            <Input id="jh-cif1" form={PROPOSAL_FORM} name="firstHolderCif" defaultValue={cifs.first ?? ""} className="h-8" />
+            <Input id="jh-cif1" form={formId} name="firstHolderCif" defaultValue={cifs.first ?? ""} className="h-8" />
           </div>
         )}
         {kind === "mf" && (
           <div className="space-y-1">
             <Label htmlFor="folioNo" className="text-xs">Folio number (given by the AMC)</Label>
-            <Input id="folioNo" form={PROPOSAL_FORM} name="folioNo" defaultValue={folio ?? ""} className="h-8 not-placeholder-shown:uppercase" />
+            <Input id="folioNo" form={formId} name="folioNo" defaultValue={folio ?? ""} className="h-8 not-placeholder-shown:uppercase" />
           </div>
         )}
       </div>
@@ -90,7 +93,7 @@ export function JointAccountPanel({ issued, first, joint, second, newSecond, cif
             {postal ? (
               <div className="space-y-1">
                 <Label htmlFor="jh-cif2" className="text-xs">Second holder CIF (given by the post office)</Label>
-                <Input id="jh-cif2" form={PROPOSAL_FORM} name="secondHolderCif" defaultValue={cifs.second ?? ""} className="h-8" />
+                <Input id="jh-cif2" form={formId} name="secondHolderCif" defaultValue={cifs.second ?? ""} className="h-8" />
               </div>
             ) : <div />}
             <div className="space-y-1">
@@ -107,7 +110,7 @@ export function JointAccountPanel({ issued, first, joint, second, newSecond, cif
           </div>
           {mode === "existing" ? (
             <div className="space-y-2">
-              <input type="hidden" form={PROPOSAL_FORM} name="secondHolderId" value={picked?.id ?? ""} />
+              <input type="hidden" form={formId} name="secondHolderId" value={picked?.id ?? ""} />
               {picked ? (
                 <div className="flex items-center justify-between rounded-md bg-slate-50 p-2">
                   <span>Second holder name: <b>{picked.name}</b> · {picked.mobile}</span>
@@ -133,9 +136,9 @@ export function JointAccountPanel({ issued, first, joint, second, newSecond, cif
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-3">
-              <input type="hidden" form={PROPOSAL_FORM} name="secondHolderId" value="" />
-              <div className="space-y-1"><Label htmlFor="jh-name" className="text-xs">Second holder name</Label><Input id="jh-name" form={PROPOSAL_FORM} name="secondHolderName" defaultValue={newSecond?.name} className="h-8" /></div>
-              <div className="space-y-1"><Label htmlFor="jh-mobile" className="text-xs">Mobile</Label><Input id="jh-mobile" form={PROPOSAL_FORM} name="secondHolderMobile" defaultValue={newSecond?.mobile} inputMode="numeric" maxLength={10} className="h-8" /></div>
+              <input type="hidden" form={formId} name="secondHolderId" value="" />
+              <div className="space-y-1"><Label htmlFor="jh-name" className="text-xs">Second holder name</Label><Input id="jh-name" form={formId} name="secondHolderName" defaultValue={newSecond?.name} className="h-8" /></div>
+              <div className="space-y-1"><Label htmlFor="jh-mobile" className="text-xs">Mobile</Label><Input id="jh-mobile" form={formId} name="secondHolderMobile" defaultValue={newSecond?.mobile} inputMode="numeric" maxLength={10} className="h-8" /></div>
               <p className="col-span-2 text-xs text-muted-foreground">A customer with this mobile is linked instead; otherwise a new customer is created when the policy is issued.</p>
             </div>
           )}
@@ -151,7 +154,7 @@ export function JointAccountPanel({ issued, first, joint, second, newSecond, cif
       <p className="text-xs text-muted-foreground">
         {postal && "CIF: optional until issued; enter it like the account / policy number. "}
         {kind === "mf" && "Folio number: leave blank until the AMC gives it; with it, Save proposal issues the investment. Several SIPs can share one folio. "}
-        Saved with &ldquo;Save proposal&rdquo;.
+        Saved with &ldquo;{saveLabel}&rdquo;.
       </p>
     </div>
   );

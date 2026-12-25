@@ -158,7 +158,7 @@ describe("Add product directly", () => {
 
   it("RD: blank is fine until the policy number is entered, then the monthly amount is needed", async () => {
     const rd = await product("Post Office RD");
-    const base = { customerId: rajesh.id, productId: rd.id, schemeId: rd.schemes[0].id, amount: "", startDate: today, frequency: "Monthly", [`cf_${rd.customFields[0].id}`]: "Chennai GPO" };
+    const base = { customerId: rajesh.id, productId: rd.id, schemeId: rd.schemes[0].id, amount: "", startDate: today, frequency: "Monthly" };
     expect((await addProductDirect({ ok: false }, form({ ...base, policyNumber: `RD-OPT-${stamp}` }))).fieldErrors).toHaveProperty("amount");
     expect((await addProductDirect({ ok: false }, form(base))).ok).toBe(true);
     expect((await addProductDirect({ ok: false }, form({ ...base, amount: "1000", policyNumber: `RD-OPT-${stamp}` }))).ok).toBe(true);

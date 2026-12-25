@@ -31,6 +31,16 @@ const istNow = () => {
   };
 };
 
+/**
+ * The first call is prefilled with the moment the form opened, which has passed by the time it is saved. Left
+ * unchanged, it books no reminder (owner, 25 Dec 2026).
+ */
+const dropUntouchedCall = (form: FormData, now: { date: string; time: string }) => {
+  if (form.get("status") === "CallBack" || form.get("callDate") !== now.date || form.get("callTime") !== now.time) return;
+  form.set("callDate", "");
+  form.set("callTime", "");
+};
+
 /** `owners` is non-empty only for Admin / Super Admin, who may assign the lead. */
 export function AddLeadDialog({ owners, products }: { owners: { id: string; name: string }[]; products: string[] }) {
   const router = useRouter();
@@ -49,6 +59,7 @@ export function AddLeadDialog({ owners, products }: { owners: { id: string; name
     return result;
   }, { ok: false });
   const confirm = useConfirmBeforeSave(action, (form) => {
+    dropUntouchedCall(form, now);
     const s = String(form.get("status") ?? "") as LeadStatus;
     return [
       ...summarizeLead(form),

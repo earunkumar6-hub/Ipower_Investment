@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { CashDenominationGrid, paise } from "@/components/cash-denomination-grid";
 import { OtherOptionSelect } from "@/components/other-option-select";
+import { compressField } from "@/lib/compress-image";
 import { submitKeepingValues } from "@/lib/form";
 import { createExpense } from "./actions";
 
@@ -24,6 +25,8 @@ function routingHint(amount: string) {
   return `${inr(n)} needs Super Admin approval (above ₹5,000).`;
 }
 
+const MAX_BILL = 5 * 1024 * 1024;
+
 export function ExpenseForm({ categories, accounts, today, userName }: { categories: string[]; accounts: { id: string; label: string; cash: boolean }[]; today: string; userName: string }) {
   const [amount, setAmount] = useState("");
   const [paidBy, setPaidBy] = useState<"Company" | "Employee" | "Owner">("Company");
@@ -33,6 +36,10 @@ export function ExpenseForm({ categories, accounts, today, userName }: { categor
   const fromCash = paidBy === "Company" && !!accounts.find((a) => a.id === fromAccount)?.cash;
   const [formKey, setFormKey] = useState(0);
   const [state, action, pending] = useActionState<ActionResult, FormData>(async (prev, form) => {
+    await compressField(form, "bill");
+    const file = form.get("bill");
+    // The server only accepts uploads up to 6 MB; a bigger file would break the page instead of showing this.
+    if (file instanceof File && file.size > MAX_BILL) return { ok: false, error: "Bill file must be 5 MB or smaller" };
     const r = await createExpense(prev, form);
     if (r.ok) {
       toast.success("Expense saved");

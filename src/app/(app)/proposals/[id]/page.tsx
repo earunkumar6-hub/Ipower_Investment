@@ -10,10 +10,12 @@ import { addMonths, fmtDate, fmtDateTime, isoDate } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { canActOn } from "@/lib/leads";
 import { fmtINR } from "@/lib/money";
-import { AMOUNT_WORD, amountKindOfType, fmtTenure, isHealthCover, isPostal, MF_PAY_MODES, PAY_MODES, payModeLabel, sipDateLabel } from "@/lib/products";
+import { AMOUNT_WORD, amountKindOfType, fmtTenure, isHealthCover, isPostal, isPostalInvestmentType, MF_PAY_MODES, PAY_MODES, payModeLabel, sipDateLabel, type BankField } from "@/lib/products";
 import { hasPermission } from "@/lib/permissions";
 import { requirePermission } from "@/lib/session";
-import { policyNumberLabel, proposalStatusLabel } from "../labels";
+import { PO_BRANCH, policyNumberLabel, proposalStatusLabel } from "../labels";
+import { decryptJson } from "@/lib/crypto";
+import type { ProposalExtras } from "./product-fields";
 import { aadhaarText, panText } from "@/lib/identity";
 import { maskMobile } from "@/lib/lead-labels";
 import { JointAccountPanel } from "./joint-account";
@@ -28,7 +30,7 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
     where: { id, tenantId: user.tenantId },
     include: {
       quotation: true, quotationItem: { select: { category: true } }, policy: { include: { renewals: { orderBy: { dueDate: "asc" } } } },
-      product: { include: { schemes: { where: { active: true }, orderBy: [{ tenureMonths: "asc" }, { name: "asc" }] } } }, scheme: true, customer: { select: { id: true, name: true, cifNo: true } },
+      product: { include: { schemes: { where: { active: true }, orderBy: [{ tenureMonths: "asc" }, { name: "asc" }] }, customFields: { orderBy: { sort: "asc" } } } }, scheme: true, customer: { select: { id: true, name: true, cifNo: true } },
       secondHolder: { select: { id: true, name: true, cifNo: true, mobile: true, address: true, panMasked: true, panNo: true, aadhaarLast4: true, aadhaarNo: true } },
     },
   });
@@ -57,6 +59,29 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
       newSecond={!p.secondHolder && p.secondHolderName && p.secondHolderMobile ? { name: p.secondHolderName, mobile: p.secondHolderMobile } : null}
       cifs={{ first: p.firstHolderCif, second: p.secondHolderCif }} kind={holderKind} folio={p.folioNo} />
   );
+  // What Settings asks for on this product, and the post office branch list (Settings → Dropdown values).
+  const customValues = (p.customValues ?? {}) as Record<string, string | number>;
+  const bank = p.bankDetailsEnc ? decryptJson<Record<string, string>>(p.bankDetailsEnc) : null;
+  const poBranch = isPostalInvestmentType(p.productType)
+    ? { options: await dropdownValues(db, user.tenantId, "postOfficeBranch"), value: String(customValues[PO_BRANCH] ?? "") }
+    : null;
+  const extras: ProposalExtras = {
+    nominee: p.product?.fields.includes("nominee")
+      ? { value: p.nominee ?? "", relation: p.nomineeRelation ?? "", required: p.product.requiredFields.includes("nominee") }
+      : null,
+    custom: (p.product?.customFields ?? []).map((f) => ({ id: f.id, label: f.label, type: f.type, options: f.options, required: f.required, value: String(customValues[f.label] ?? "") })),
+    bank: p.product?.bankDetailsRequired
+      ? (p.product.bankFields as BankField[]).map((k) => ({
+          key: k, value: k === "accountNo" ? "" : bank?.[k] ?? "", saved: k === "accountNo" && bank?.accountNo ? `Saved ••${bank.accountNo.slice(-4)} – blank keeps it` : undefined,
+        }))
+      : [],
+    poBranch,
+  };
+  const details = [
+    p.nominee && `Nominee ${p.nominee}${p.nomineeRelation ? ` (${p.nomineeRelation})` : ""}`,
+    ...Object.entries(customValues).map(([k, v]) => `${k}: ${v}`),
+    bank && `Bank ${[bank.bank, bank.branch, bank.ifsc, bank.accountNo && `A/c ••${bank.accountNo.slice(-4)}`].filter(Boolean).join(" · ")}`,
+  ].filter(Boolean);
   const consentBy = p.consentById ? (await db.user.findUnique({ where: { id: p.consentById }, select: { name: true } }))?.name : null;
   const secondLabel = p.secondHolder ? p.secondHolder.name : p.secondHolderName ? `${p.secondHolderName} (new customer on issue)` : "—";
 
@@ -94,12 +119,13 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
                   {p.premiumPayingTermMonths && ` · premium paying term ${fmtTenure(p.premiumPayingTermMonths)}`}
                   {p.startDate && p.termMonths && ` · matures ${fmtDate(addMonths(p.startDate, p.termMonths))}`}
                 </p>
+                {details.map((d) => <p key={String(d)} className="text-sm">{d}</p>)}
               </div>
               {holders}
             </>
           ) : (
             // One form, Save proposal last: details → account holders → policy number (owner, 3 Nov 2026).
-            <ProposalForm proposalId={p.id} payModes={payModes} schemes={p.product?.schemes.map((s) => ({ id: s.id, name: s.name, tenureMonths: s.tenureMonths })) ?? []} showPpt={showPpt}
+            <ProposalForm extras={extras} proposalId={p.id} payModes={payModes} schemes={p.product?.schemes.map((s) => ({ id: s.id, name: s.name, tenureMonths: s.tenureMonths })) ?? []} showPpt={showPpt}
               initial={{ frequency: p.frequency ?? "", term: yearsText(p.termMonths), ppt: yearsText(p.premiumPayingTermMonths), startDate: p.startDate ? isoDate(p.startDate) : "", schemeId: p.schemeId ?? "", sipDay: p.sipDay ? String(p.sipDay) : "", premium: p.premium.gt(0) ? p.premium.toString() : "", sumInsured: p.sumInsured?.toString() ?? "" }} mf={mf} insurance={insurance} amountLabel={amountLabel} numberLabel={policyNumberLabel(p.productType)}>
               {holders}
             </ProposalForm>
