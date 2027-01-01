@@ -1,3 +1,4 @@
+import { AutoSubmitForm } from "@/components/auto-submit-form";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DmyDateInput } from "@/components/dmy-date-input";
 import { Input } from "@/components/ui/input";
@@ -12,7 +13,7 @@ type Filter = ReturnType<typeof receiptFilter>;
 export function ReceiptFilters({ f, tab, accounts, groups, ownModes }: { f: Filter; tab: string; accounts: { id: string; label: string }[]; groups: { id: string; name: string }[]; ownModes: string[] }) {
   const cls = "h-8 w-full";
   return (
-    <form className="mb-4 grid grid-cols-2 gap-2 rounded-xl border bg-white p-3 text-sm sm:grid-cols-4 lg:grid-cols-6">
+    <AutoSubmitForm className="mb-4 grid grid-cols-2 gap-2 rounded-xl border bg-white p-3 text-sm sm:grid-cols-4 lg:grid-cols-6">
       <input type="hidden" name="tab" value={tab} />
       {f.deposit !== "all" && <input type="hidden" name="deposit" value={f.deposit} />}
       <LiveSearchInput id="rf-q" name="q" defaultValue={f.q} aria-label="Name or mobile" className={cls} />
@@ -53,6 +54,6 @@ export function ReceiptFilters({ f, tab, accounts, groups, ownModes }: { f: Filt
         {/* A full page load, not an in-app link: the boxes only read their defaultValue when new, so they would keep the old filters. */}
         {f.active && <a href={`/receipts?tab=${tab}`} className={buttonVariants({ size: "sm", variant: "ghost" })}>Clear</a>}
       </div>
-    </form>
+    </AutoSubmitForm>
   );
 }
