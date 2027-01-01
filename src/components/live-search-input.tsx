@@ -16,6 +16,14 @@ export function LiveSearchInput({ onSearch, ...props }: Props) {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const applied = useRef(String(props.defaultValue ?? "").trim());
   useEffect(() => () => clearTimeout(timer.current), []);
+  // Follow the address when it changes from outside (side menu, Back) – never while someone is typing here.
+  const box = useRef<HTMLInputElement>(null);
+  const shown = String(props.defaultValue ?? "");
+  useEffect(() => {
+    if (!box.current || document.activeElement === box.current) return;
+    box.current.value = shown;
+    applied.current = shown.trim();
+  }, [shown]);
 
   function search(input: HTMLInputElement) {
     const value = input.value.trim();
@@ -29,7 +37,7 @@ export function LiveSearchInput({ onSearch, ...props }: Props) {
 
   return (
     <Input
-      type="search" autoComplete="off" {...props}
+      type="search" autoComplete="off" {...props} ref={box}
       onChange={(e) => {
         const input = e.currentTarget;
         clearTimeout(timer.current);
