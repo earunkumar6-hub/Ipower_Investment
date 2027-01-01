@@ -18,7 +18,7 @@ vi.mock("@/lib/session", async () => {
   };
 });
 
-const { createServiceEntry, rechargeWallet, findCustomerByMobile } = await import("@/app/(app)/esevai/actions");
+const { createServiceEntry, rechargeWallet, findCustomersByMobile } = await import("@/app/(app)/esevai/actions");
 const { saveServiceRate, deleteServiceRate } = await import("@/app/(app)/settings/esevai-rates/actions");
 const { ratesInForce } = await import("@/lib/esevai");
 
@@ -151,8 +151,8 @@ describe("E-Sevai entries (#7)", () => {
 
   it("a customer's mobile links the entry to them; Other services keep their typed name and count in P&L", async () => {
     const c = await prisma.customer.findFirstOrThrow({ where: { tenantId: users.admin.tenantId } });
-    expect(await findCustomerByMobile(c.mobile)).toEqual({ id: c.id, name: c.name, cifNo: c.cifNo });
-    expect(await findCustomerByMobile("12345")).toBeNull();
+    expect(await findCustomersByMobile(c.mobile)).toContainEqual(expect.objectContaining({ id: c.id, name: c.name }));
+    expect(await findCustomersByMobile("12345")).toEqual([]);
     const range = monthRange(monthKey(istToday()));
     const before = (await profitAndLoss(users.admin.tenantId, range)).serviceLines.find((l) => l.label === "Other service")?.amount.toNumber() ?? 0;
     const r = await createServiceEntry({ ok: false }, entry({
@@ -163,6 +163,28 @@ describe("E-Sevai entries (#7)", () => {
     expect(await prisma.serviceTransaction.findUniqueOrThrow({ where: { id: r.id } })).toMatchObject({ customerId: c.id, serviceName: "Ration card", gender: "Female", customerName: c.name });
     const after = (await profitAndLoss(users.admin.tenantId, range)).serviceLines.find((l) => l.label === "Other service")!.amount.toNumber();
     expect(after - before).toBe(50);
+  });
+});
+
+describe("Customers sharing a mobile", () => {
+  it("lists them all and links the entry to the one picked", async () => {
+    const [first, second] = await prisma.customer.findMany({ where: { tenantId: users.admin.tenantId }, orderBy: { createdAt: "asc" }, take: 2 });
+    const extra = await prisma.customerMobile.create({ data: { tenantId: users.admin.tenantId, customerId: second.id, number: first.mobile } });
+    try {
+      const ids = (await findCustomersByMobile(first.mobile)).map((c) => c.id);
+      expect(ids).toEqual(expect.arrayContaining([first.id, second.id]));
+      const saved = async (customerId: string) => {
+        const r = await createServiceEntry({ ok: false }, entry({ customerMobile: first.mobile, customerId, gender: "Male", paidAmount: "50", collected: "60", paidFromAccountId: acc.cert, providerTxnNo: "VT6-9" }));
+        expect(r.ok).toBe(true);
+        return (await prisma.serviceTransaction.findUniqueOrThrow({ where: { id: r.id } })).customerId;
+      };
+      expect(await saved(second.id)).toBe(second.id);
+      expect(await saved("")).toBe(ids[0]);
+      expect(await saved("someone-else")).toBe(ids[0]);
+      expect((await findCustomersByMobile(first.mobile)).find((c) => c.id === second.id)?.gender).toBe("Male");
+    } finally {
+      await prisma.customerMobile.delete({ where: { id: extra.id } });
+    }
   });
 });
 

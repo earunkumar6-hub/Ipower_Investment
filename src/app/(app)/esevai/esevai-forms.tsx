@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { isoDate, istNowHHMM, istToday } from "@/lib/dates";
 import { submitKeepingValues } from "@/lib/form";
-import { createServiceEntry, findCustomerByMobile, rechargeWallet } from "./actions";
+import { createServiceEntry, findCustomersByMobile, rechargeWallet, type CustomerMatch } from "./actions";
 
 type Rate = { min: string | null; max: string | null; charge: string | null; cost: string | null; customer: string | null };
 export type ServiceOption = { code: string; name: string; walletId: string; allowBankPay: boolean; rates: Rate[] };
@@ -52,7 +52,25 @@ function EntryForm({ services, wallets, banks, onSaved }: { services: ServiceOpt
   const [paidFrom, setPaidFrom] = useState(() => walletFor(service));
   const [mode, setMode] = useState<"Cash" | "UPI">("Cash");
   const [mobile, setMobile] = useState("");
-  const [match, setMatch] = useState<{ id: string; name: string; cifNo: string } | null>(null);
+  const [matches, setMatches] = useState<CustomerMatch[]>([]);
+  const [picked, setPicked] = useState(""); // the customer whose details were filled in
+  const [name, setName] = useState("");
+  const [gender, setGender] = useState("");
+
+  /** Fill the customer's own details; service and payment boxes stay as they are. */
+  function pickCustomer(c: CustomerMatch) {
+    setPicked(c.id);
+    setName(c.name);
+    setGender(c.gender ?? "");
+  }
+  /** A different number: details filled from the earlier match no longer apply. */
+  function changeMobile(next: string) {
+    setMobile(next);
+    if (!picked) return;
+    setPicked("");
+    setName("");
+    setGender("");
+  }
 
   // A new service: its default wallet, and the rate table's amounts.
   function pickService(next: string) {
@@ -71,9 +89,10 @@ function EntryForm({ services, wallets, banks, onSaved }: { services: ServiceOpt
     if (g.collected) setCollected(rupees(g.collected));
   }, [paid, service, touched]);
   useEffect(() => {
-    if (!/^[6-9]\d{9}$/.test(mobile)) return setMatch(null);
+    setMatches([]);
+    if (!/^[6-9]\d{9}$/.test(mobile)) return;
     let live = true;
-    findCustomerByMobile(mobile).then((c) => live && setMatch(c));
+    findCustomersByMobile(mobile).then((found) => live && setMatches(found));
     return () => { live = false; };
   }, [mobile]);
 
@@ -117,13 +136,25 @@ function EntryForm({ services, wallets, banks, onSaved }: { services: ServiceOpt
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="customerMobile">Mobile</Label>
-          <Input id="customerMobile" name="customerMobile" value={mobile} onChange={(e) => setMobile(e.target.value.trim())} inputMode="numeric" maxLength={10} aria-invalid={!!err.customerMobile} />
-          {match && <p className="text-xs text-green-700">Matches customer <Link href={`/customers/${match.id}`} className="underline" target="_blank">{match.name}</Link></p>}
+          <Input id="customerMobile" name="customerMobile" value={mobile} onChange={(e) => changeMobile(e.target.value.trim())} inputMode="numeric" maxLength={10} aria-invalid={!!err.customerMobile} />
+            {matches.length > 0 && (
+              <div className="text-xs text-green-700">
+                <p>{matches.length === 1 ? "Matches customer" : `${matches.length} customers have this number`} – click a name to fill</p>
+                {matches.map((c) => (
+                  <p key={c.id} className="flex items-center gap-2">
+                    <button type="button" onClick={() => pickCustomer(c)} aria-pressed={picked === c.id} className="cursor-pointer text-left font-medium underline">{c.name}</button>
+                    {picked === c.id && <span aria-hidden>✓</span>}
+                    <Link href={`/customers/${c.id}`} className="text-muted-foreground underline" target="_blank" aria-label={`View ${c.name}`}>View</Link>
+                  </p>
+                ))}
+              </div>
+            )}
+            <input type="hidden" name="customerId" value={picked} />
         </div>
-        <div className="space-y-1.5"><Label htmlFor="customerName">Name</Label><Input id="customerName" name="customerName" placeholder={match?.name} /></div>
+        <div className="space-y-1.5"><Label htmlFor="customerName">Name</Label><Input id="customerName" name="customerName" value={name} onChange={(e) => setName(e.target.value)} placeholder={matches.length === 1 ? matches[0].name : undefined} /></div>
         <div className="space-y-1.5">
           <Label htmlFor="gender">Gender</Label>
-          <NativeSelect id="gender" name="gender" defaultValue="" className="w-full">
+          <NativeSelect id="gender" name="gender" value={gender} onChange={(e) => setGender(e.target.value)} className="w-full">
             <NativeSelectOption value="">—</NativeSelectOption>
             <NativeSelectOption value="Female">Female</NativeSelectOption>
             <NativeSelectOption value="Male">Male</NativeSelectOption>

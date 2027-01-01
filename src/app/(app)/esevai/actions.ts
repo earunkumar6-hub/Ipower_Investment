@@ -31,6 +31,7 @@ const entrySchema = z
     providerRef: z.string().trim().max(40).default(""), // service no. / application no.
     customerMobile: z.union([z.literal(""), z.string().trim().regex(/^[6-9]\d{9}$/, "Enter a 10-digit mobile number")]).default(""),
     customerName: z.string().trim().max(80).default(""),
+    customerId: z.string().trim().default(""), // the match staff picked, when several share the mobile
     gender: z.union([z.literal(""), z.enum(["Female", "Male", "Other"])]).default(""),
     paidAmount: z.string(),
     paidVia: z.enum(["Wallet", "GPay", "NetBanking", "Cash", "None"]),
@@ -110,11 +111,11 @@ async function createServiceEntryUnguarded(_: ActionResult, form: FormData): Pro
       lowAlert = [user.tenantId, accountLabel(payFrom), fmtINR(balance), fmtINR(paid), user.id];
       return { ok: false, error: `${accountLabel(payFrom)} has only ${fmtINR(balance)}; ${fmtINR(paid)} is needed. Recharge first — Admin has been alerted.` };
     }
+    // The picked match wins, but only while the mobile is really theirs; otherwise the oldest customer with that number.
+    const owners = { tenantId: user.tenantId, OR: [{ mobile: v.customerMobile }, { mobiles: { some: { number: v.customerMobile } } }] };
+    const pick = { orderBy: { createdAt: "asc" as const }, select: { id: true, name: true } };
     const customer = v.customerMobile
-      ? await tx.customer.findFirst({
-          where: { tenantId: user.tenantId, OR: [{ mobile: v.customerMobile }, { mobiles: { some: { number: v.customerMobile } } }] },
-          orderBy: { createdAt: "asc" }, select: { id: true, name: true },
-        })
+      ? (v.customerId ? await tx.customer.findFirst({ where: { ...owners, id: v.customerId }, ...pick }) : null) ?? (await tx.customer.findFirst({ where: owners, ...pick }))
       : null;
 
     const profit = collected.minus(paid);
@@ -181,12 +182,17 @@ export async function rechargeWallet(_: ActionResult, form: FormData): Promise<A
   return refuseOnClosedDay(() => rechargeWalletUnguarded(_, form));
 }
 
-/** "Matches customer {name} (CIF)" on the entry form: the customer whose main or extra mobile this is. */
-export async function findCustomerByMobile(mobile: string): Promise<{ id: string; name: string; cifNo: string } | null> {
+/** A customer offered under the mobile box; gender comes from their last entry (the customer record has none). */
+export type CustomerMatch = { id: string; name: string; gender: "Female" | "Male" | "Other" | null };
+
+/** Everyone whose main or extra mobile this is (family members may share one), oldest first. */
+export async function findCustomersByMobile(mobile: string): Promise<CustomerMatch[]> {
   const user = await authorize("Service.Record");
-  if (!/^[6-9]\d{9}$/.test(mobile)) return null;
-  return db.customer.findFirst({
+  if (!/^[6-9]\d{9}$/.test(mobile)) return [];
+  const found = await db.customer.findMany({
     where: { tenantId: user.tenantId, OR: [{ mobile }, { mobiles: { some: { number: mobile } } }] },
-    orderBy: { createdAt: "asc" }, select: { id: true, name: true, cifNo: true },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, name: true, serviceTransactions: { where: { gender: { not: null } }, orderBy: { createdAt: "desc" }, take: 1, select: { gender: true } } },
   });
+  return found.map((c) => ({ id: c.id, name: c.name, gender: c.serviceTransactions[0]?.gender ?? null }));
 }
