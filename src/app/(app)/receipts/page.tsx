@@ -34,7 +34,7 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Pro
   const sp = await searchParams;
   const tab = receiptTab(sp);
   const f = receiptFilter(user, sp, await fuzzyMatches(user.tenantId, sp.q, ["customer", "payment"]));
-  const [counts, accounts, groups] = await Promise.all([
+  const [counts, accounts, groups, ownModes] = await Promise.all([
     Promise.all([
       db.receipt.count({ where: f.receiptWhere }),
       db.ownerPaidSlip.count({ where: f.slipWhere }),
@@ -43,6 +43,7 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Pro
     ]),
     db.account.findMany({ where: { tenantId: user.tenantId, type: { in: ["Cash", "Bank"] } }, orderBy: [{ type: "asc" }, { active: "desc" }, { name: "asc" }] }),
     db.billGroup.findMany({ where: { tenantId: user.tenantId }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    ownModeNames(user.tenantId),
   ]);
   const count: Record<ReceiptTab, number> = { customer: counts[0], owner: counts[1], combined: counts[2], family: counts[3] };
 
@@ -54,7 +55,7 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Pro
         <Link href="/direct-bills" className={buttonVariants({ variant: "outline" })}>Direct bills</Link>
         <Link href="/receipts/new" className={cn(buttonVariants(), "bg-brand-600 hover:bg-brand-700")}>New receipt</Link>
       </>} />
-      <ReceiptFilters f={f} tab={tab} groups={groups} accounts={accounts.map((a) => ({ id: a.id, label: `${accountLabel(a)}${a.active ? "" : " (switched off)"}` }))} />
+      <ReceiptFilters f={f} tab={tab} groups={groups} ownModes={ownModes} accounts={accounts.map((a) => ({ id: a.id, label: `${accountLabel(a)}${a.active ? "" : " (switched off)"}` }))} />
       <div className="mb-4 flex gap-1 border-b">
         {RECEIPT_TABS.map(([key, label]) => [key, label, count[key]] as const).map(([key, label, n]) => (
           <Link key={key} href={href(f.params, { tab: key })}
@@ -68,6 +69,17 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Pro
         : <GroupedReceipts tenantId={user.tenantId} f={f} kind={tab === "combined" ? "Combined" : "BillGroup"} total={count[tab]} />}
     </>
   );
+}
+
+/** The agency's own pay modes for the filter: those set up now, and older names still on saved receipts. */
+async function ownModeNames(tenantId: string) {
+  const onRecords = { where: { tenantId, modeName: { not: null } }, select: { modeName: true }, distinct: ["modeName" as const] };
+  const [options, receipts, payments] = await Promise.all([
+    db.paymentOption.findMany({ where: { tenantId, kind: "Mode", base: { not: null } }, select: { name: true } }),
+    db.receipt.findMany(onRecords),
+    db.payment.findMany(onRecords),
+  ]);
+  return [...new Set([...options.map((o) => o.name), ...[...receipts, ...payments].map((r) => r.modeName!)])].sort((a, b) => a.localeCompare(b));
 }
 
 async function CustomerReceipts({ tenantId, f, total, canPay }: { tenantId: string; f: Filter; total: number; canPay: boolean }) {
@@ -186,7 +198,8 @@ async function OwnerPaid({ user, f }: { user: SessionUser; f: Filter }) {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-4 gap-3">
+      {f.mode && <p className="rounded-xl border bg-saffron-50 p-3 text-sm">Owner-paid slips have no payment mode, so none are listed while a mode is chosen. Choose “All modes” to see them.</p>}
+      <div className={cn("grid grid-cols-4 gap-3", f.mode && "hidden")}>
         <StatCard title="Owner paid – customer owes" value={`${owes.length} · ${fmtINR(sumOf(owes))}`} />
         <StatCard title="Collected – return to owner" value={`${toReturn.length} · ${fmtINR(sumOf(toReturn))}`} />
         <StatCard title="Settled" value={`${settled.length} · ${fmtINR(sumOf(settled))}`} />
@@ -215,13 +228,13 @@ async function OwnerPaid({ user, f }: { user: SessionUser; f: Filter }) {
                   <TableCell><StatusBadge tone={SLIP_STATUS[s.status][1]}>{SLIP_STATUS[s.status][0]}</StatusBadge></TableCell>
                 </TableRow>
               ))}
-              {slips.length === 0 && <TableRow><TableCell colSpan={8} className="py-6 text-center text-muted-foreground">No owner-paid slips.</TableCell></TableRow>}
+              {slips.length === 0 && <TableRow><TableCell colSpan={8} className="py-6 text-center text-muted-foreground">{f.mode ? "Not listed by payment mode." : "No owner-paid slips."}</TableCell></TableRow>}
             </TableBody>
           </Table>
           <p className="mt-3 text-xs text-muted-foreground">
             Owner-paid slips are internal. A customer receipt is created only when the customer pays. Not counted as collections or income.
             Allowed for every product with bills (RD, SSA, PPF, LIC, SBI Life, health and general insurance); not for one-time deposits or mutual funds.
-            {(f.mode || f.account || f.deposit !== "all") && " Mode, account and deposit status filters don't apply to owner-paid slips."}
+            {(f.account || f.deposit !== "all") && " Account and deposit status filters don't apply to owner-paid slips."}
           </p>
         </div>
         <div className="w-80 shrink-0 space-y-4">

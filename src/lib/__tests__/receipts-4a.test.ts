@@ -175,8 +175,36 @@ describe("Receipts filters (#22)", () => {
     const collected = await find(admin, { rd: "Collected" });
     expect(collected.length).toBeGreaterThan(0);
     expect(collected.every((r) => r.rdStatus === "Collected")).toBe(true);
-    expect((await find(admin, { rd: "Deposited", scheme: "PoRd" })).every((r) => r.rdStatus === "Deposited" && r.policy?.productType === "PoRd")).toBe(true);
+    const deposited = async () => (await find(admin, { rd: "Deposited", scheme: "PoRd" }));
+    expect((await deposited()).every((r) => ["Deposited", "Verified"].includes(r.rdStatus!) && r.policy?.productType === "PoRd")).toBe(true);
+    // A verified receipt stays under "RD deposited"; "RD verified" lists only verified ones.
+    const one = collected.find((r) => r.policy?.productType === "PoRd")!;
+    await prisma.receipt.update({ where: { id: one.id }, data: { rdStatus: "Verified" } });
+    try {
+      expect((await deposited()).map((r) => r.id)).toContain(one.id);
+      expect((await find(admin, { rd: "Verified" })).every((r) => r.rdStatus === "Verified")).toBe(true);
+    } finally {
+      await prisma.receipt.update({ where: { id: one.id }, data: { rdStatus: "Collected" } });
+    }
     expect(receiptFilter(admin, { rd: "Collected" }).active).toBe(true);
+  });
+
+  it("payment mode: own modes by name, no owner-paid slips, no bank transfer", async () => {
+    const admin = users.admin;
+    const slips = (sp: Record<string, string>) => prisma.ownerPaidSlip.count({ where: receiptFilter(admin, sp).slipWhere });
+    expect(await slips({})).toBeGreaterThan(0);
+    expect(await slips({ mode: "Cash" })).toBe(0);
+    expect(await slips({ mode: "own:Vitest Pay" })).toBe(0);
+    // "Bank" (transfers between company accounts) is not a way a customer pays: ignored.
+    expect(receiptFilter(admin, { mode: "Bank" }).mode).toBeUndefined();
+    const one = (await find(admin, { mode: "UPI" }))[0];
+    await prisma.receipt.update({ where: { id: one.id }, data: { modeName: "Vitest Pay" } });
+    try {
+      expect((await find(admin, { mode: "own:Vitest Pay" })).map((r) => r.id)).toEqual([one.id]);
+      expect((await find(admin, { mode: "UPI" })).map((r) => r.id)).toContain(one.id);
+    } finally {
+      await prisma.receipt.update({ where: { id: one.id }, data: { modeName: one.modeName } });
+    }
   });
 
   it("with 'work on every customer' switched off a User only sees receipts they entered, whatever the filters (#10)", async () => {

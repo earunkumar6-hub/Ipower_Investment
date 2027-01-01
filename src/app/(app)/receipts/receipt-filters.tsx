@@ -1,16 +1,15 @@
-import Link from "next/link";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DmyDateInput } from "@/components/dmy-date-input";
 import { Input } from "@/components/ui/input";
 import { LiveSearchInput } from "@/components/live-search-input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { PO_SCHEMES, PRODUCT_SHORT, RD_STATUSES, RENEWAL_PRODUCTS, type receiptFilter } from "@/lib/lists";
-import { MODE_LABEL } from "@/lib/payment-modes";
+import { OWN_MODE, PO_SCHEMES, PRODUCT_SHORT, RD_STATUSES, RENEWAL_PRODUCTS, type receiptFilter } from "@/lib/lists";
+import { MODE_LABEL, RECEIPT_MODES } from "@/lib/payment-modes";
 
 type Filter = ReturnType<typeof receiptFilter>;
 
 /** Filter bar above every Receipts tab: a plain GET form, so the filters live in the address and the export link. */
-export function ReceiptFilters({ f, tab, accounts, groups }: { f: Filter; tab: string; accounts: { id: string; label: string }[]; groups: { id: string; name: string }[] }) {
+export function ReceiptFilters({ f, tab, accounts, groups, ownModes }: { f: Filter; tab: string; accounts: { id: string; label: string }[]; groups: { id: string; name: string }[]; ownModes: string[] }) {
   const cls = "h-8 w-full";
   return (
     <form className="mb-4 grid grid-cols-2 gap-2 rounded-xl border bg-white p-3 text-sm sm:grid-cols-4 lg:grid-cols-6">
@@ -35,7 +34,8 @@ export function ReceiptFilters({ f, tab, accounts, groups }: { f: Filter; tab: s
       <Input id="rf-policy" name="policy" defaultValue={f.policyNo} aria-label="Policy / account no." className={cls} />
       <NativeSelect name="mode" defaultValue={f.mode ?? ""} aria-label="Payment mode" className={cls}>
         <NativeSelectOption value="">All modes</NativeSelectOption>
-        {Object.entries(MODE_LABEL).map(([k, label]) => <NativeSelectOption key={k} value={k}>{label}</NativeSelectOption>)}
+        {RECEIPT_MODES.map((m) => <NativeSelectOption key={m} value={m}>{MODE_LABEL[m]}</NativeSelectOption>)}
+        {ownModes.map((n) => <NativeSelectOption key={n} value={`${OWN_MODE}${n}`}>{n}</NativeSelectOption>)}
       </NativeSelect>
       <NativeSelect name="account" defaultValue={f.account ?? ""} aria-label="Account" className={cls}>
         <NativeSelectOption value="">All accounts</NativeSelectOption>
@@ -50,7 +50,8 @@ export function ReceiptFilters({ f, tab, accounts, groups }: { f: Filter; tab: s
       <label className="flex items-center gap-1"><span className="shrink-0 text-muted-foreground">To</span><DmyDateInput id="rf-to" name="to" defaultValue={f.to} className={cls} /></label>
       <div className="flex gap-2">
         <Button type="submit" size="sm" variant="outline">Filter</Button>
-        {f.active && <Link href={`/receipts?tab=${tab}`} className={buttonVariants({ size: "sm", variant: "ghost" })}>Clear</Link>}
+        {/* A full page load, not an in-app link: the boxes only read their defaultValue when new, so they would keep the old filters. */}
+        {f.active && <a href={`/receipts?tab=${tab}`} className={buttonVariants({ size: "sm", variant: "ghost" })}>Clear</a>}
       </div>
     </form>
   );

@@ -4,7 +4,7 @@ import { addDays, fmtDate } from "@/lib/dates";
 import { DEPOSIT_WHERE } from "@/lib/deposit-status";
 import { longEnough, nameLike, numberLike, type Fuzzy } from "@/lib/fuzzy";
 import { LEAD_SOURCE_LABEL, LEAD_STATUS_LABEL } from "@/lib/lead-labels";
-import { MODE_LABEL } from "@/lib/payment-modes";
+import { RECEIPT_MODES } from "@/lib/payment-modes";
 import { ownerScope, recordScope } from "@/lib/leads";
 import { seesAllRecords } from "@/lib/permissions";
 import type { SessionUser } from "@/lib/session";
@@ -246,6 +246,8 @@ export function expenseFilter(user: SessionUser, sp: Params, fuzzy: Fuzzy = {}) 
   return { tab, q, where };
 }
 
+/** Prefix of a Receipts "mode" filter value that names one of the agency's own pay modes. */
+export const OWN_MODE = "own:";
 export const RECEIPT_TABS = [["customer", "Customer receipts"], ["owner", "Owner-paid receipts"], ["combined", "Combined receipts"], ["family", "Family grouped receipts"]] as const;
 export type ReceiptTab = (typeof RECEIPT_TABS)[number][0];
 export const receiptTab = (sp: Params): ReceiptTab => RECEIPT_TABS.find(([k]) => k === sp.tab)?.[0] ?? "customer";
@@ -256,12 +258,14 @@ export const depositFilter = (sp: Params) => (sp.deposit === "pending" || sp.dep
 export const RECEIPT_FILTER_KEYS = ["q", "cif", "group", "product", "scheme", "rd", "policy", "mode", "account", "status", "from", "to", "deposit"] as const;
 /** Receipts filter "RD status" (owner, 4 Nov 2026): Collected = not yet deposited at the post office. */
 export const RD_STATUSES: RdStatus[] = ["Collected", "Deposited", "Verified"];
+/** A verified receipt has been deposited too, so "RD deposited" lists both (owner, 1 Jan 2027). */
+const rdMatches = (rd: RdStatus) => (rd === "Deposited" ? { in: ["Deposited", "Verified"] satisfies RdStatus[] } : rd);
 
 /**
  * Receipts screen filters: name or mobile, customer ID, bill group, product, policy / account no., mode, account,
  * status, bill date from / to (and deposit status on customer receipts). They combine (AND), run in the database and
  * apply to every tab and the export. Users see only the receipts they entered, and slips on their own customers.
- * Mode, account and deposit status don't apply to owner-paid slips; the slip's date is when it was recorded.
+ * Owner-paid slips have no payment mode, so a mode filter lists none; account and deposit status don't apply to them; the slip's date is when it was recorded.
  * Customer receipts are the ones not inside a combined / bill-group receipt (those have their own tabs, matched
  * when any of their lines matches; name or mobile also matches the payer).
  */
@@ -269,7 +273,11 @@ export function receiptFilter(user: SessionUser, sp: Params, fuzzy: Fuzzy = {}) 
   const text = (v?: string) => v?.trim() || undefined;
   const q = text(sp.q), cif = text(sp.cif), policyNo = text(sp.policy), group = text(sp.group);
   const product = RENEWAL_PRODUCTS.find(([k]) => k === sp.product)?.[0] ?? "all";
-  const mode = sp.mode && sp.mode in MODE_LABEL ? (sp.mode as PaymentMode) : undefined;
+  // A built-in mode (which takes in the agency's modes that work like it), or "own:<name>" for one of the agency's own.
+  const builtIn = RECEIPT_MODES.find((m) => m === sp.mode);
+  const own = sp.mode?.startsWith(OWN_MODE) ? sp.mode.slice(OWN_MODE.length).trim() || undefined : undefined;
+  const mode = own ? `${OWN_MODE}${own}` : builtIn;
+  const byMode = own ? { modeName: own } : builtIn ? { mode: builtIn } : {};
   const account = text(sp.account);
   const status = sp.status === "Saved" || sp.status === "Cancelled" ? sp.status : undefined;
   const from = isoDay(sp.from), to = isoDay(sp.to);
@@ -297,10 +305,10 @@ export function receiptFilter(user: SessionUser, sp: Params, fuzzy: Fuzzy = {}) 
     ...(!seesAllRecords(user.role) && { createdById: user.id }),
     ...(byCustomer && { customer }),
     ...(byPolicy && { policy }),
-    ...(mode && { mode }),
+    ...byMode,
     ...(account && { accountId: account }),
     ...(status && { status }),
-    ...(rd && { rdStatus: rd }),
+    ...(rd && { rdStatus: rdMatches(rd) }),
     ...((from || to) && { receiptDate: { ...(from && { gte: from }), ...(to && { lte: to }) } }),
     ...(deposit !== "all" && DEPOSIT_WHERE[deposit]),
     AND: [{ OR: [{ paymentId: null }, { payment: { kind: "Customer" } }] }],
@@ -309,6 +317,7 @@ export function receiptFilter(user: SessionUser, sp: Params, fuzzy: Fuzzy = {}) 
     tenantId: user.tenantId,
     policy: { ...recordScope(user), ...policy },
     ...(byCustomer && { customer }),
+    ...(mode && { id: { in: [] } }), // a slip has no payment mode, so none can match one
     ...(status === "Cancelled" ? { status: "Cancelled" } : status === "Saved" ? { status: { not: "Cancelled" } } : {}),
     ...((from || to) && { createdAt: { ...(from && { gte: from }), ...(to && { lt: addDays(to, 1) }) } }),
   };
@@ -319,12 +328,12 @@ export function receiptFilter(user: SessionUser, sp: Params, fuzzy: Fuzzy = {}) 
     ...(cif && { customer: { cifNo: { contains: cif, mode: "insensitive" } } }),
     ...(byPolicy && { policy }),
     ...(account && { accountId: account }),
-    ...(rd && { rdStatus: rd }),
+    ...(rd && { rdStatus: rdMatches(rd) }),
   };
   const paymentWhere = (kind: "Combined" | "BillGroup"): Prisma.PaymentWhereInput => ({
     tenantId: user.tenantId, kind,
     ...(!seesAllRecords(user.role) && { createdById: user.id }),
-    ...(mode && { mode }),
+    ...byMode,
     ...(status && { status }),
     ...((from || to) && { receiptDate: { ...(from && { gte: from }), ...(to && { lte: to }) } }),
     AND: [
