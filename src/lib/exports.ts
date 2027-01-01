@@ -1,3 +1,4 @@
+import { collectedByText, paidFromText } from "@/lib/esevai";
 import { fuzzyMatches } from "@/lib/fuzzy";
 import type { Prisma } from "@prisma/client";
 import { holdersLabel, proposalNext, proposalStatusLabel } from "@/app/(app)/proposals/labels";
@@ -476,7 +477,7 @@ export const REPORTS: Record<string, Report> = {
               { header: "Mode" }, { header: "Payment ref." }, { header: "Paid from" }, { header: "Notes", width: 24 }],
             rows: (await searchEntries(user.tenantId, txns, sp.q)).map((t) => [t.txnDate, serviceTime(t), t.txnNo, t.serviceName ?? t.serviceType.name, t.customer?.name ?? t.customerName, t.customerMobile,
               t.providerRef, t.providerTxnNo, t.walletCost, t.customerAmount, t.profit,
-              t.paymentMode, t.reference, `${t.paidVia === "Wallet" ? "" : t.paidVia === "GPay" ? "GPay direct · " : "Net banking direct · "}${account(t.paidFromAccountId)}`, t.notes]),
+              collectedByText(t), t.reference, paidFromText(t.paidVia, account(t.paidFromAccountId)), t.notes]),
           },
           {
             name: "Wallet recharges",

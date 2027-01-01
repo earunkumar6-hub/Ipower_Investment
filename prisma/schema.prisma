@@ -974,6 +974,7 @@ enum ServicePaidVia {
   GPay // GPay direct from a bank account
   NetBanking // net banking direct from a bank account
   Cash // paid in cash straight from the office cash drawer
+  None // "No payment": nothing paid out and nothing collected
 }
 
 enum ServiceTxnStatus {

@@ -19,6 +19,9 @@ import { authorize } from "@/lib/session";
 
 const money = (msg: string) => z.string().trim().regex(/^\d+(\.\d{1,2})?$/, msg).refine((v) => Number(v) > 0, "Amount must be more than 0");
 
+/** "No payment": whatever the amount boxes held, no money moves either way. */
+const NOTHING_PAID = { paidAmount: "0", collected: "0", mode: "Cash", intoAccountId: "", denominations: "" };
+
 const entrySchema = z
   .object({
     txnDate: pastOrTodayField, // "" = today; earlier days allowed until the last closed Day Book day
@@ -29,15 +32,24 @@ const entrySchema = z
     customerMobile: z.union([z.literal(""), z.string().trim().regex(/^[6-9]\d{9}$/, "Enter a 10-digit mobile number")]).default(""),
     customerName: z.string().trim().max(80).default(""),
     gender: z.union([z.literal(""), z.enum(["Female", "Male", "Other"])]).default(""),
-    paidAmount: money("Enter the amount paid / deducted"),
-    paidVia: z.enum(["Wallet", "GPay", "NetBanking", "Cash"]),
+    paidAmount: z.string(),
+    paidVia: z.enum(["Wallet", "GPay", "NetBanking", "Cash", "None"]),
     paidFromAccountId: z.string().min(1, "Pick where it was paid from"),
     providerTxnNo: z.string().trim().max(40).default(""), // optional (owner, 2 Nov 2026)
-    collected: money("Enter the amount collected from the customer"),
+    collected: z.string(),
     mode: z.enum(["Cash", "UPI"]),
     intoAccountId: z.string().trim().default(""), // UPI: the bank account it came into
     // No UTR or notes on new entries (owner, 12 Nov 2026); older entries keep theirs.
     denominations: denominationsField, // cash notes / coins collected
+  })
+  // Money moves unless "No payment" was picked, so only then may the amounts be 0.
+  .superRefine((v, ctx) => {
+    if (v.paidVia === "None") return;
+    const amounts = [["paidAmount", "Enter the amount paid / deducted"], ["collected", "Enter the amount collected from the customer"]] as const;
+    for (const [field, msg] of amounts) {
+      const r = money(msg).safeParse(v[field]);
+      if (!r.success) ctx.addIssue({ code: "custom", message: r.error.issues[0].message, path: [field] });
+    }
   })
   .refine((v) => v.serviceCode !== "OTHER" || v.serviceName.length >= 2, { message: "Type the service name", path: ["serviceName"] })
   .refine((v) => v.serviceCode !== "EB" || v.providerRef, { message: "Enter the EB consumer / service no.", path: ["providerRef"] });
@@ -60,7 +72,8 @@ async function alertLowBalance(tenantId: string, accountName: string, balance: s
  */
 async function createServiceEntryUnguarded(_: ActionResult, form: FormData): Promise<ActionResult> {
   const user = await authorize("Service.Record");
-  const parsed = entrySchema.safeParse(Object.fromEntries(form));
+  const input = Object.fromEntries(form);
+  const parsed = entrySchema.safeParse(input.paidVia === "None" ? { ...input, ...NOTHING_PAID } : input);
   if (!parsed.success) {
     const i = parsed.error.issues[0];
     return { ok: false, error: i.message, fieldErrors: { [String(i.path[0])]: i.message } };
@@ -72,7 +85,8 @@ async function createServiceEntryUnguarded(_: ActionResult, form: FormData): Pro
   if (date.getTime() === istToday().getTime() && time > now) return { ok: false, error: "Time can't be later than now", fieldErrors: { txnTime: "Future" } };
   const paid = new D(v.paidAmount), collected = new D(v.collected);
   if (collected.lt(paid)) return { ok: false, error: "Collected from the customer can't be less than the amount paid", fieldErrors: { collected: "Too low" } };
-  const cash = v.mode === "Cash" ? checkDenominations(v.denominations, collected) : null;
+  const noPayment = v.paidVia === "None";
+  const cash = v.mode === "Cash" && !noPayment ? checkDenominations(v.denominations, collected) : null;
   if (cash && "error" in cash) return { ok: false, error: cash.error, fieldErrors: { denominations: cash.error } };
   let lowAlert: Parameters<typeof alertLowBalance> | null = null;
 
@@ -83,15 +97,16 @@ async function createServiceEntryUnguarded(_: ActionResult, form: FormData): Pro
     const direct = v.paidVia === "GPay" || v.paidVia === "NetBanking"; // straight from a bank account
     if (direct && !type.allowBankPay) return { ok: false, error: `${type.name} is paid from a wallet`, fieldErrors: { paidFromAccountId: "Wallet only" } };
     // Direct cash: paid to the provider in cash from the office cash drawer (no wallet, no bank).
-    const payFrom = v.paidVia === "Cash"
+    // No payment: the entry still needs an account on record, so it names the cash drawer; nothing is posted (amounts are 0).
+    const payFrom = v.paidVia === "Cash" || noPayment
       ? await tx.account.findFirst({ where: { tenantId: user.tenantId, type: "Cash", active: true }, orderBy: [{ isDefault: "desc" }, { name: "asc" }] })
       : await tx.account.findFirst({ where: { id: v.paidFromAccountId, tenantId: user.tenantId, active: true, type: direct ? "Bank" : "Wallet" } });
-    if (!payFrom) return { ok: false, error: v.paidVia === "Cash" ? "No active cash account" : direct ? "Pick the bank account it was paid from" : "Pick an active wallet", fieldErrors: { paidFromAccountId: "Required" } };
+    if (!payFrom) return { ok: false, error: v.paidVia === "Cash" || noPayment ? "No active cash account" : direct ? "Pick the bank account it was paid from" : "Pick an active wallet", fieldErrors: { paidFromAccountId: "Required" } };
     const into = await receivingAccount(tx, user.tenantId, v.mode, v.intoAccountId);
     if ("error" in into) return { ok: false, error: into.error, fieldErrors: { intoAccountId: into.error } };
 
     const balance = await balanceAt(tx, payFrom.id, date);
-    if (balance.lt(paid)) {
+    if (!noPayment && balance.lt(paid)) {
       lowAlert = [user.tenantId, accountLabel(payFrom), fmtINR(balance), fmtINR(paid), user.id];
       return { ok: false, error: `${accountLabel(payFrom)} has only ${fmtINR(balance)}; ${fmtINR(paid)} is needed. Recharge first — Admin has been alerted.` };
     }
@@ -115,7 +130,7 @@ async function createServiceEntryUnguarded(_: ActionResult, form: FormData): Pro
       },
     });
     await postServiceTransaction(tx, txn, { serviceCode: type.code, serviceName: txn.serviceName ?? type.name });
-    await audit(tx, user, { entity: "ServiceTransaction", entityId: txn.id, action: "Create", summary: `${txn.txnNo} · ${txn.serviceName ?? type.name} · paid ${fmtINR(paid)} from ${accountLabel(payFrom)} · collected ${fmtINR(collected)} (${v.mode})` });
+    await audit(tx, user, { entity: "ServiceTransaction", entityId: txn.id, action: "Create", summary: `${txn.txnNo} · ${txn.serviceName ?? type.name} · ${noPayment ? "No payment" : `paid ${fmtINR(paid)} from ${accountLabel(payFrom)} · collected ${fmtINR(collected)} (${v.mode})`}` });
     return { ok: true, id: txn.id, href: `/api/esevai/${txn.id}/pdf` };
   });
   if (lowAlert) await alertLowBalance(...(lowAlert as Parameters<typeof alertLowBalance>));

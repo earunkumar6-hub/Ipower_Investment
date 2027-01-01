@@ -48,7 +48,7 @@ function EntryForm({ services, wallets, banks, onSaved }: { services: ServiceOpt
   const [paid, setPaid] = useState(() => { const g = suggest(service, ""); return g.paid ? rupees(g.paid) : ""; });
   const [collected, setCollected] = useState("");
   const [touched, setTouched] = useState(false); // staff changed "collected": stop prefilling it
-  const [paidVia, setPaidVia] = useState<"Wallet" | "GPay" | "NetBanking" | "Cash">("Wallet");
+  const [paidVia, setPaidVia] = useState<"Wallet" | "GPay" | "NetBanking" | "Cash" | "None">("Wallet");
   const [paidFrom, setPaidFrom] = useState(() => walletFor(service));
   const [mode, setMode] = useState<"Cash" | "UPI">("Cash");
   const [mobile, setMobile] = useState("");
@@ -88,6 +88,7 @@ function EntryForm({ services, wallets, banks, onSaved }: { services: ServiceOpt
   const err = state.fieldErrors ?? {};
   const profit = paise(collected) - paise(paid);
   const direct = paidVia === "GPay" || paidVia === "NetBanking"; // bank picker needed
+  const noPayment = paidVia === "None"; // nothing paid out, nothing collected: no amounts or cash notes
 
   return (
     <form onSubmit={submitKeepingValues(action)} className="w-[30rem] shrink-0 space-y-3 rounded-xl border bg-white p-4">
@@ -129,10 +130,12 @@ function EntryForm({ services, wallets, banks, onSaved }: { services: ServiceOpt
             <NativeSelectOption value="Other">Other</NativeSelectOption>
           </NativeSelect>
         </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="paidAmount">{code === "EB" ? "EB amount paid" : "Amount paid / deducted"}</Label>
-          <Input id="paidAmount" name="paidAmount" value={paid} onChange={(e) => setPaid(e.target.value)} inputMode="decimal" aria-invalid={!!err.paidAmount} />
-        </div>
+        {!noPayment && (
+          <div className="space-y-1.5">
+            <Label htmlFor="paidAmount">{code === "EB" ? "EB amount paid" : "Amount paid / deducted"}</Label>
+            <Input id="paidAmount" name="paidAmount" value={paid} onChange={(e) => setPaid(e.target.value)} inputMode="decimal" aria-invalid={!!err.paidAmount} />
+          </div>
+        )}
         <div className="space-y-1.5">
           <Label htmlFor="paidVia">Paid from</Label>
           <NativeSelect id="paidVia" value={paidVia === "Wallet" ? paidFrom : paidVia} className="w-full" aria-invalid={!!err.paidFromAccountId}
@@ -140,15 +143,17 @@ function EntryForm({ services, wallets, banks, onSaved }: { services: ServiceOpt
               const val = e.target.value;
               if (val === "GPay" || val === "NetBanking") { setPaidVia(val); setPaidFrom(banks[0]?.id ?? ""); }
               else if (val === "Cash") { setPaidVia("Cash"); setPaidFrom("cash"); }
+              else if (val === "None") { setPaidVia("None"); setPaidFrom("none"); }
               else { setPaidVia("Wallet"); setPaidFrom(val); }
             }}>
             {wallets.map((w) => <NativeSelectOption key={w.id} value={w.id}>{w.label}</NativeSelectOption>)}
             {service.allowBankPay && <NativeSelectOption value="GPay">GPay direct</NativeSelectOption>}
             {service.allowBankPay && <NativeSelectOption value="NetBanking">Net banking direct</NativeSelectOption>}
             <NativeSelectOption value="Cash">Direct – cash payment</NativeSelectOption>
+            <NativeSelectOption value="None">No payment</NativeSelectOption>
           </NativeSelect>
           <input type="hidden" name="paidVia" value={paidVia} />
-          {!direct && <input type="hidden" name="paidFromAccountId" value={paidVia === "Cash" ? "cash" : paidFrom} />}
+          {!direct && <input type="hidden" name="paidFromAccountId" value={paidVia === "Cash" ? "cash" : noPayment ? "none" : paidFrom} />}
         </div>
         {direct && (
           <div className="space-y-1.5">
@@ -159,19 +164,27 @@ function EntryForm({ services, wallets, banks, onSaved }: { services: ServiceOpt
           </div>
         )}
         <div className="space-y-1.5"><Label htmlFor="providerTxnNo">Transaction no. <span className="font-normal text-muted-foreground">(optional)</span></Label><Input id="providerTxnNo" name="providerTxnNo" aria-invalid={!!err.providerTxnNo} /></div>
-        <div className="space-y-1.5">
-          <Label htmlFor="collected">Collected from customer</Label>
-          <Input id="collected" name="collected" value={collected} onChange={(e) => { setTouched(true); setCollected(e.target.value); }} inputMode="decimal" aria-invalid={!!err.collected} />
-          {paise(collected) > 0 && <p className={profit < 0 ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>Service charge {inr(profit)}</p>}
-        </div>
+        {!noPayment && (
+          <div className="space-y-1.5">
+            <Label htmlFor="collected">Collected from customer</Label>
+            <Input id="collected" name="collected" value={collected} onChange={(e) => { setTouched(true); setCollected(e.target.value); }} inputMode="decimal" aria-invalid={!!err.collected} />
+            {paise(collected) > 0 && <p className={profit < 0 ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>Service charge {inr(profit)}</p>}
+          </div>
+        )}
         <div className="space-y-1.5">
           <Label htmlFor="mode">Collected by</Label>
-          <NativeSelect id="mode" name="mode" value={mode} onChange={(e) => setMode(e.target.value as "Cash" | "UPI")} className="w-full">
-            <NativeSelectOption value="Cash">Cash</NativeSelectOption>
-            <NativeSelectOption value="UPI">UPI</NativeSelectOption>
-          </NativeSelect>
+          {noPayment ? (
+            <NativeSelect id="mode" value="None" disabled className="w-full">
+              <NativeSelectOption value="None">No payment</NativeSelectOption>
+            </NativeSelect>
+          ) : (
+            <NativeSelect id="mode" name="mode" value={mode} onChange={(e) => setMode(e.target.value as "Cash" | "UPI")} className="w-full">
+              <NativeSelectOption value="Cash">Cash</NativeSelectOption>
+              <NativeSelectOption value="UPI">UPI</NativeSelectOption>
+            </NativeSelect>
+          )}
         </div>
-        {mode === "UPI" && (
+        {mode === "UPI" && !noPayment && (
           <div className="space-y-1.5">
             <Label htmlFor="intoAccountId">Received into</Label>
             <NativeSelect id="intoAccountId" name="intoAccountId" defaultValue={banks[0]?.id ?? ""} className="w-full" aria-invalid={!!err.intoAccountId}>
@@ -180,9 +193,9 @@ function EntryForm({ services, wallets, banks, onSaved }: { services: ServiceOpt
           </div>
         )}
       </div>
-      {mode === "Cash" && <CashDenominationGrid amount={paise(collected)} idPrefix="sv" error={err.denominations} />}
+      {mode === "Cash" && !noPayment && <CashDenominationGrid amount={paise(collected)} idPrefix="sv" error={err.denominations} />}
       {state.error && <p className="text-sm text-destructive">{state.error}</p>}
-      <Button type="submit" disabled={pending || !paise(paid) || !paise(collected)} className="w-full bg-brand-600 hover:bg-brand-700">{pending ? "Saving…" : "Save"}</Button>
+      <Button type="submit" disabled={pending || (!noPayment && (!paise(paid) || !paise(collected)))} className="w-full bg-brand-600 hover:bg-brand-700">{pending ? "Saving…" : "Save"}</Button>
       <p className="text-xs text-muted-foreground">EB, PAN and certificate amounts come from Settings → Esevai &amp; CSC rates; change them if the customer paid a different amount. Service charge = collected − paid.</p>
     </form>
   );

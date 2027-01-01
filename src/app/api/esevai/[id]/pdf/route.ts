@@ -27,7 +27,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
       ${row("Customer", [t.customerName, t.customerMobile].filter(Boolean).join(" · ") || "—")}
       ${row("Service", t.serviceName ?? t.serviceType.name)}
       <tr><th>Amount received</th><td><b>${esc(fmtINR(t.customerAmount))}</b></td></tr>
-      ${row("Paid by", t.paymentMode === "Cash" ? "Cash" : `UPI${t.reference ? ` · ${t.reference}` : ""}`)}
+      ${row("Paid by", t.paidVia === "None" ? "No payment" : t.paymentMode === "Cash" ? "Cash" : `UPI${t.reference ? ` · ${t.reference}` : ""}`)}
       ${row("Cash denomination", cash)}
       ${row("Date", fmtDate(t.txnDate))}
       ${row("Time", serviceTime(t))}

@@ -7,7 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { accountLabel } from "@/lib/accounts";
 import { fmtDate, fmtTime, istToday } from "@/lib/dates";
 import { db, type Tx } from "@/lib/db";
-import { ratesInForce } from "@/lib/esevai";
+import { collectedByText, paidFromText, ratesInForce } from "@/lib/esevai";
 import { esevaiEntries, searchEntries, serviceTime, walletSummary } from "@/lib/esevai-day";
 import { fmtINR, sum, ZERO } from "@/lib/money";
 import { hasPermission, seesAll } from "@/lib/permissions";
@@ -43,7 +43,6 @@ export default async function ESevaiPage({ searchParams }: { searchParams: Promi
   const accountName = (id: string) => { const a = accounts.find((x) => x.id === id); return a ? accountLabel(a) : "—"; };
   const activeWallets = accounts.filter((a) => a.type === "Wallet" && a.active).map((a) => ({ id: a.id, label: a.name }));
   const banks = accounts.filter((a) => a.type === "Bank" && a.active).sort((a, b) => Number(b.isDefault) - Number(a.isDefault)).map((a) => ({ id: a.id, label: accountLabel(a) }));
-  const PAID_VIA = { Wallet: "", GPay: "GPay direct · ", NetBanking: "Net banking direct · ", Cash: "Direct cash · " } as const;
   const listed = await searchEntries(user.tenantId, txns, q);
   const byCode = (code: string) => txns.filter((t) => t.serviceType.code === code);
   const total = (xs: typeof txns, f: (t: (typeof txns)[number]) => typeof ZERO) => (xs.length ? sum(xs.map(f)) : ZERO);
@@ -124,8 +123,8 @@ export default async function ESevaiPage({ searchParams }: { searchParams: Promi
                 <TableCell className="text-right">{fmtINR(t.walletCost)}</TableCell>
                 <TableCell className="text-right">{fmtINR(t.customerAmount)}</TableCell>
                 <TableCell className="text-right">{fmtINR(t.profit)}</TableCell>
-                <TableCell>{t.paymentMode}{t.reference && ` · ${t.reference}`}</TableCell>
-                <TableCell>{PAID_VIA[t.paidVia]}{accountName(t.paidFromAccountId)}</TableCell>
+                <TableCell>{collectedByText(t)}{t.reference && ` · ${t.reference}`}</TableCell>
+                <TableCell>{paidFromText(t.paidVia, accountName(t.paidFromAccountId))}</TableCell>
               </TableRow>
             ))}
             {!q && recharges.map((r) => (

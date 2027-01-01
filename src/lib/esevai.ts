@@ -1,4 +1,4 @@
-import type { ServiceRate } from "@prisma/client";
+import type { ServicePaidVia, ServiceRate } from "@prisma/client";
 import { Prisma } from "@prisma/client";
 import type { Tx } from "@/lib/db";
 import { D, fmtINR, round2 } from "@/lib/money";
@@ -9,6 +9,16 @@ export class RateNotConfiguredError extends Error {
     this.name = "RateNotConfiguredError";
   }
 }
+
+/** "Paid from" as the list and Excel show it; the account is not named when nothing was paid. */
+export function paidFromText(paidVia: ServicePaidVia, account: string) {
+  if (paidVia === "None") return "No payment";
+  const prefix = { Wallet: "", GPay: "GPay direct · ", NetBanking: "Net banking direct · ", Cash: "Direct cash · " }[paidVia];
+  return `${prefix}${account}`;
+}
+
+/** "Collected by": Cash or UPI, or "No payment". */
+export const collectedByText = (t: { paidVia: ServicePaidVia; paymentMode: string }) => (t.paidVia === "None" ? "No payment" : t.paymentMode);
 
 /** EB is priced by bill-amount slabs (bill + charge); every other service has one fixed rate (paid / collected). */
 export const isSlabService = (code: string) => code === "EB";

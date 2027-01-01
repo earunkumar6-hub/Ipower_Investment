@@ -166,6 +166,24 @@ describe("E-Sevai entries (#7)", () => {
   });
 });
 
+describe("No payment", () => {
+  it("saves with nothing paid or collected and posts nothing to the Day Book", async () => {
+    // The form sends no amount boxes at all for "No payment".
+    const f = form({ serviceCode: "EB", providerRef: "TNEB-TEST", paidVia: "None", paidFromAccountId: "none", providerTxnNo: "VT6-8" });
+    const r = await createServiceEntry({ ok: false }, f);
+    expect(r).toMatchObject({ ok: true });
+    const t = await prisma.serviceTransaction.findUniqueOrThrow({ where: { id: r.id } });
+    expect([t.walletCost, t.customerAmount, t.profit].map((d) => d.toFixed(2))).toEqual(["0.00", "0.00", "0.00"]);
+    expect(t).toMatchObject({ paidVia: "None", denominations: null });
+    expect(await prisma.dayBookEntry.count({ where: { sourceId: r.id } })).toBe(0);
+  });
+
+  it("any other choice still needs both amounts", async () => {
+    expect((await createServiceEntry({ ok: false }, entry({ paidAmount: "0", providerTxnNo: "VT6-8" }))).fieldErrors).toHaveProperty("paidAmount");
+    expect((await createServiceEntry({ ok: false }, entry({ collected: "", denominations: "", providerTxnNo: "VT6-8" }))).fieldErrors).toHaveProperty("collected");
+  });
+});
+
 describe("Entry date", () => {
   const day = (n: number) => new Date(istToday().getTime() + n * 86_400_000).toISOString().slice(0, 10);
 
