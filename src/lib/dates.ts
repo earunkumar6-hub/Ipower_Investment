@@ -74,3 +74,6 @@ export function addMonths(date: Date, n: number): Date {
   const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
   return new Date(Date.UTC(y, m, Math.min(date.getUTCDate(), last)));
 }
+
+/** The instant an IST calendar day begins (`day` = UTC midnight of it), for timestamp columns like createdAt. */
+export const istDayStart = (day: Date) => new Date(day.getTime() - 5.5 * 3_600_000);

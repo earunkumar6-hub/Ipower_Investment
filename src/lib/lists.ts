@@ -1,6 +1,6 @@
 import type { LeadSource, LeadStatus, OwnerPaidSlipStatus, PaymentMode, Prisma, ProductType, RdStatus } from "@prisma/client";
 import type { Tone } from "@/components/status-badge";
-import { addDays, fmtDate } from "@/lib/dates";
+import { addDays, fmtDate, istDayStart } from "@/lib/dates";
 import { DEPOSIT_WHERE } from "@/lib/deposit-status";
 import { longEnough, nameLike, numberLike, type Fuzzy } from "@/lib/fuzzy";
 import { LEAD_SOURCE_LABEL, LEAD_STATUS_LABEL } from "@/lib/lead-labels";
@@ -310,8 +310,8 @@ export function receiptFilter(user: SessionUser, sp: Params, fuzzy: Fuzzy = {}) 
     ...(status && { status }),
     ...(rd && { rdStatus: rdMatches(rd) }),
     ...((from || to) && { receiptDate: { ...(from && { gte: from }), ...(to && { lte: to }) } }),
-    ...(deposit !== "all" && DEPOSIT_WHERE[deposit]),
-    AND: [{ OR: [{ paymentId: null }, { payment: { kind: "Customer" } }] }],
+    // Deposit status goes under AND: it sets `status` itself and must not replace the Status filter.
+    AND: [{ OR: [{ paymentId: null }, { payment: { kind: "Customer" } }] }, ...(deposit === "all" ? [] : [DEPOSIT_WHERE[deposit]])],
   };
   const slipWhere: Prisma.OwnerPaidSlipWhereInput = {
     tenantId: user.tenantId,
@@ -319,7 +319,7 @@ export function receiptFilter(user: SessionUser, sp: Params, fuzzy: Fuzzy = {}) 
     ...(byCustomer && { customer }),
     ...(mode && { id: { in: [] } }), // a slip has no payment mode, so none can match one
     ...(status === "Cancelled" ? { status: "Cancelled" } : status === "Saved" ? { status: { not: "Cancelled" } } : {}),
-    ...((from || to) && { createdAt: { ...(from && { gte: from }), ...(to && { lt: addDays(to, 1) }) } }),
+    ...((from || to) && { createdAt: { ...(from && { gte: istDayStart(from) }), ...(to && { lt: istDayStart(addDays(to, 1)) }) } }),
   };
   const matchQ: Prisma.CustomerWhereInput | undefined = q
     ? { OR: [...nameLike("name", q), ...numberLike("mobile", q, false), ...(longEnough(q) ? [{ mobiles: { some: { number: { contains: q } } } }] : []), ...fuzzyIds(fuzzy.customer)] }

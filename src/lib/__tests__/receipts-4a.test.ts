@@ -226,4 +226,21 @@ describe("Receipts filters (#22)", () => {
     expect(slips.every((s) => s.customer.cifNo === slip.customer.cifNo && s.policy.policyNumber === slip.policy.policyNumber)).toBe(true);
     expect(f.params).toMatchObject({ cif: slip.customer.cifNo, policy: slip.policy.policyNumber });
   });
+
+  it("an owner-paid slip's date is the India date it was recorded on", async () => {
+    const slip = await prisma.ownerPaidSlip.findFirstOrThrow();
+    const has = async (day: string) => (await prisma.ownerPaidSlip.findMany({ where: receiptFilter(users.admin, { from: day, to: day }).slipWhere })).some((s) => s.id === slip.id);
+    await prisma.ownerPaidSlip.update({ where: { id: slip.id }, data: { createdAt: new Date("2026-03-15T20:00:00Z") } }); // 16 March, 1.30 am in India
+    try {
+      expect(await has("2026-03-16")).toBe(true);
+      expect(await has("2026-03-15")).toBe(false);
+    } finally {
+      await prisma.ownerPaidSlip.update({ where: { id: slip.id }, data: { createdAt: slip.createdAt } });
+    }
+  });
+
+  it("deposit status adds to the Status filter instead of replacing it", async () => {
+    expect(await find(users.admin, { status: "Cancelled", deposit: "pending" })).toHaveLength(0);
+    expect((await find(users.admin, { deposit: "pending" })).length).toBeGreaterThan(0);
+  });
 });
