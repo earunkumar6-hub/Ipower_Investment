@@ -25,7 +25,8 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
     ${pdfHeader(tenant.name, `<h1>Bill</h1><div>${esc(b.billNo)}</div>`)}
     ${b.status === "Cancelled" ? `<p class="stamp">CANCELLED</p>` : ""}
     <table>
-      <tr><th style="width:30%">Received from</th><td>${esc(b.payerName)} · ${esc(b.payerMobile)}</td></tr>
+      <tr><th style="width:30%">Bill no.</th><td><b>${esc(b.billNo)}</b></td></tr>
+      <tr><th>Received from</th><td>${esc(b.payerName)} · ${esc(b.payerMobile)}</td></tr>
       <tr><th>Towards</th><td>${esc(b.purpose)}</td></tr>
       <tr><th>Amount</th><td><b>${esc(fmtINR(b.amount))}</b></td></tr>
       <tr><th>Mode</th><td>${esc(modeText(b))}</td></tr>
