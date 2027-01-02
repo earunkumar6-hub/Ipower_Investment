@@ -1,10 +1,12 @@
 import { fmtDate, fmtTime, istDate } from "@/lib/dates";
+import { monthLabel } from "@/lib/lists";
 import { db } from "@/lib/db";
 import { fmtINR } from "@/lib/money";
-import { canSeePayment, dueLabel, payerOf } from "@/lib/payment-lines";
+import { canSeePayment, payerOf } from "@/lib/payment-lines";
 import { denominationText, modeText } from "@/lib/payment-options";
 import { esc, htmlToPdf, PDF_STYLE, pdfHeader } from "@/lib/pdf";
 import { hasPermission } from "@/lib/permissions";
+import { salutedName } from "@/lib/salutation";
 import { getSessionUser } from "@/lib/session";
 
 // Customer copy of a payment covering several dues: one line per receipt. Never shows commission.
@@ -14,7 +16,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   const { id } = await params;
   const p = await db.payment.findFirst({
     where: { id, tenantId: user.tenantId },
-    include: { customer: true, billGroup: { select: { name: true } }, receipts: { orderBy: { receiptNo: "asc" }, include: { policy: true, customer: { select: { name: true, ownerId: true } } } } },
+    include: { customer: true, billGroup: { select: { name: true } }, receipts: { orderBy: { receiptNo: "asc" }, include: { policy: true, customer: { select: { name: true, gender: true, maritalStatus: true, ownerId: true } } } } },
   });
   if (!p || !canSeePayment(user, p)) {
     return new Response("Not found", { status: 404 });
@@ -26,11 +28,12 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   const cash = denominationText(p.denominations);
   const several = p.kind !== "Customer"; // combined / bill group: lines under different customers
   const items = await db.renewalItem.findMany({ where: { id: { in: p.receipts.map((r) => r.renewalItemId).filter((x): x is string => !!x) } } });
+  const dueMonthOf = (id: string | null) => { const item = items.find((i) => i.id === id); return item ? monthLabel(item.dueDate) : "—"; };
   // The bills this one receipt pays (#45): policy, due and amount – neither the lines' own numbers nor bill numbers are printed.
   const lines = p.receipts.map((r) => `<tr>
-      ${several ? `<td>${esc(r.customer.name)}</td>` : ""}
+      ${several ? `<td>${esc(salutedName(r.customer.name, r.customer.gender, r.customer.maritalStatus))}</td>` : ""}
       <td>${esc(r.policy ? `${r.policy.partner} ${r.policy.productName} · ${r.policy.policyNumber}` : r.notes ?? "")}</td>
-      <td>${esc(dueLabel(r, items))}</td>
+      <td>${esc(dueMonthOf(r.renewalItemId))}</td>
       <td class="num">${esc(fmtINR(r.amount))}</td>
     </tr>`).join("");
 
@@ -40,7 +43,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
     ${pdfHeader(tenant.name, `<h1>Receipt</h1><div>${esc(p.paymentNo)}</div>`)}
     ${p.status === "Cancelled" ? `<p class="stamp">CANCELLED</p>` : ""}
     <table>
-      <tr><th style="width:30%">Received from</th><td>${esc(payerOf(p).name)} · ${esc(payerOf(p).mobile)}</td></tr>
+      <tr><th style="width:30%">Received from</th><td>${esc(salutedName(payerOf(p).name, p.customer?.gender, p.customer?.maritalStatus))} · ${esc(payerOf(p).mobile)}</td></tr>
       ${p.billGroup ? `<tr><th>Bill group</th><td>${esc(p.billGroup.name)}</td></tr>` : ""}
       ${p.poReceiptNo ? `<tr><th>PO receipt no.</th><td>${esc(p.poReceiptNo)}</td></tr>` : ""}
       <tr><th>Amount</th><td><b>${esc(fmtINR(p.amount))}</b></td></tr>
@@ -51,7 +54,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
       <tr><th>Received by</th><td>${esc(receivedBy?.name ?? "—")}</td></tr>
     </table>
     <table>
-      <thead><tr>${several ? "<th>Customer</th>" : ""}<th>Towards</th><th>Due</th><th class="num">Amount</th></tr></thead>
+      <thead><tr>${several ? "<th>Customer</th>" : ""}<th>Towards</th><th>Due month</th><th class="num">Amount</th></tr></thead>
       <tbody>${lines}</tbody>
       <tfoot><tr class="total"><td colspan="${several ? 3 : 2}">Total</td><td class="num">${esc(fmtINR(p.amount))}</td></tr></tfoot>
     </table>

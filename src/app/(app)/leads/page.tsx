@@ -73,7 +73,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
               leadNo: panelLead.leadNo,
               name: panelLead.name,
               details: {
-                firstName: panelLead.firstName, lastName: panelLead.lastName ?? "", dob: panelLead.dob ? isoDate(panelLead.dob) : "", gender: panelLead.gender ?? "",
+                firstName: panelLead.firstName, lastName: panelLead.lastName ?? "", dob: panelLead.dob ? isoDate(panelLead.dob) : "", gender: panelLead.gender ?? "", maritalStatus: panelLead.maritalStatus ?? "",
                 mobiles: panelLead.mobiles.length ? panelLead.mobiles.map((m) => ({ number: m.number, isWhatsApp: m.isWhatsApp })) : [{ number: panelLead.mobile, isWhatsApp: panelLead.onWhatsApp }],
                 email: panelLead.email ?? "", address: panelLead.address ?? "", source: panelLead.source, referrerName: panelLead.referrerName ?? "",
                 interest: panelLead.interest ?? "", notes: panelLead.notes ?? "",

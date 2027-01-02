@@ -13,14 +13,16 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { GENDER_LABEL, MARITAL_LABEL } from "@/lib/lead-labels";
 import type { MobileEntry } from "@/lib/mobiles";
 import { editCustomer, startEditing, stopEditing, takeOverEditing, type EditingState } from "../actions";
 import { customerVersion } from "@/lib/customer-version";
 import { ClosePolicyButton } from "./close-policy-dialog";
 import { PolicyManageButton } from "./policy-manage";
 
-type Details = { id: string; name: string; email: string; address: string; mobiles: MobileEntry[] };
+type Details = { id: string; name: string; gender: string; maritalStatus: string; email: string; address: string; mobiles: MobileEntry[] };
 
 /** Correct the customer's name, mobile numbers, email and address (logged). */
 /** `startOpen`: opened from the Customers list "Action → Edit details" (?edit=1). */
@@ -74,6 +76,8 @@ export function EditCustomerButton({ customer, startOpen = false }: { customer: 
     const ticked = new Set(form.getAll("whatsApp").map(String));
     return [
       ["Name", String(form.get("name") ?? "")],
+      ["Gender", String(form.get("gender") ?? "")],
+      ["Marital status", String(form.get("maritalStatus") ?? "")],
       ["Mobile", form.getAll("mobile").map((m, i) => `${String(m).trim()}${ticked.has(String(i)) ? " (WhatsApp)" : ""}`).filter((m) => m.trim()).join(", ")],
       ["Email", String(form.get("email") ?? "")],
       ["Address", String(form.get("address") ?? "")],
@@ -103,6 +107,20 @@ export function EditCustomerButton({ customer, startOpen = false }: { customer: 
             {/* One Save, at the bottom (owner, 13 Nov 2026: the top one in this pop-up removed). */}
             <fieldset disabled={blocked} className="space-y-3 border-0 p-0">
             <div className="space-y-1.5"><Label htmlFor="c-name">Name</Label><Input id="c-name" name="name" defaultValue={current.name} aria-invalid={!!err.name} /></div>
+            <div className="space-y-1.5">
+              <Label htmlFor="c-gender">Gender</Label>
+              <NativeSelect id="c-gender" name="gender" defaultValue={current.gender} className="w-full">
+                <NativeSelectOption value="">{""}</NativeSelectOption>
+                {Object.entries(GENDER_LABEL).map(([k, label]) => <NativeSelectOption key={k} value={k}>{label}</NativeSelectOption>)}
+              </NativeSelect>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="c-marital">Marital status</Label>
+              <NativeSelect id="c-marital" name="maritalStatus" defaultValue={current.maritalStatus} className="w-full">
+                <NativeSelectOption value="">{""}</NativeSelectOption>
+                {Object.entries(MARITAL_LABEL).map(([k, label]) => <NativeSelectOption key={k} value={k}>{label}</NativeSelectOption>)}
+              </NativeSelect>
+            </div>
             <MobilesField initial={current.mobiles.length ? current.mobiles : [{ number: "", isWhatsApp: true }]} error={err.mobile} />
             <div className="space-y-1.5"><Label htmlFor="c-email">Email</Label><Input id="c-email" name="email" type="email" defaultValue={current.email} aria-invalid={!!err.email} /></div>
             <div className="space-y-1.5"><Label htmlFor="c-address">Address</Label><Input id="c-address" name="address" defaultValue={current.address} maxLength={300} /></div>

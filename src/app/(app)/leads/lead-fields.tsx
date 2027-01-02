@@ -1,6 +1,6 @@
 "use client";
 
-import type { Gender, LeadSource } from "@prisma/client";
+import type { Gender, MaritalStatus, LeadSource } from "@prisma/client";
 import { useState } from "react";
 import type { SummaryRow } from "@/components/confirm-save";
 import { MobilesField } from "@/components/mobiles-field";
@@ -10,15 +10,15 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea";
 import { DmyDateInput } from "@/components/dmy-date-input";
 import { isoToDmy } from "@/lib/dates";
-import { GENDER_LABEL, LEAD_SOURCE_LABEL } from "@/lib/lead-labels";
+import { GENDER_LABEL, LEAD_SOURCE_LABEL, MARITAL_LABEL } from "@/lib/lead-labels";
 
 export type LeadDetails = {
-  firstName: string; lastName: string; dob: string; gender: Gender | ""; mobiles: { number: string; isWhatsApp: boolean }[];
+  firstName: string; lastName: string; dob: string; gender: Gender | ""; maritalStatus: MaritalStatus | ""; mobiles: { number: string; isWhatsApp: boolean }[];
   email: string; address: string; source: LeadSource | ""; referrerName: string; interest: string; notes: string;
 };
 
 export const EMPTY_LEAD: LeadDetails = {
-  firstName: "", lastName: "", dob: "", gender: "", mobiles: [{ number: "", isWhatsApp: true }], email: "", address: "", source: "", referrerName: "", interest: "", notes: "",
+  firstName: "", lastName: "", dob: "", gender: "", maritalStatus: "", mobiles: [{ number: "", isWhatsApp: true }], email: "", address: "", source: "", referrerName: "", interest: "", notes: "",
 };
 
 export function Field({ label, name, error, required, ...props }: { label: string; name: string; error?: string; required?: boolean } & React.ComponentProps<"input">) {
@@ -51,6 +51,13 @@ export function LeadDetailFields({ initial, err, products }: { initial: LeadDeta
             {Object.entries(GENDER_LABEL).map(([v, l]) => <NativeSelectOption key={v} value={v}>{l}</NativeSelectOption>)}
           </NativeSelect>
           {err.gender && <p className="text-xs text-destructive">{err.gender}</p>}
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="maritalStatus">Marital status</Label>
+          <NativeSelect id="maritalStatus" name="maritalStatus" defaultValue={initial.maritalStatus} className="w-full">
+            <NativeSelectOption value=""></NativeSelectOption>
+            {Object.entries(MARITAL_LABEL).map(([v, l]) => <NativeSelectOption key={v} value={v}>{l}</NativeSelectOption>)}
+          </NativeSelect>
         </div>
       </div>
       <MobilesField initial={initial.mobiles} error={err.mobile} />
@@ -96,6 +103,7 @@ export function summarizeLead(form: FormData): SummaryRow[] {
     ["Name", [get("firstName"), get("lastName")].filter(Boolean).join(" ")],
     ["Date of birth", isoToDmy(get("dob")) || get("dob")],
     ["Gender", GENDER_LABEL[get("gender") as Gender] ?? ""],
+    ["Marital status", MARITAL_LABEL[get("maritalStatus") as MaritalStatus] ?? ""],
     ["Mobile", mobiles.map((m) => `${m.n}${m.w ? " (WhatsApp)" : ""}`).join(", ")],
     ["Business type", source ? `${LEAD_SOURCE_LABEL[source]}${source === "Referral" && get("referrerName") ? ` – ${get("referrerName")}` : ""}` : ""],
     ["Interested product", get("interest")],

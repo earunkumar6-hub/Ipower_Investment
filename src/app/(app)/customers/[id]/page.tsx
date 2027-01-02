@@ -67,7 +67,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
             <h2 className="text-xl font-semibold">{c.name}</h2>
             {c.consentAt && <StatusBadge tone="green">Consent taken {fmtDate(c.consentAt)}</StatusBadge>}
             {nextFollowUp && <StatusBadge tone={nextFollowUp.dueAt <= new Date() ? "red" : "orange"}>Follow-up due {fmtDateTime(nextFollowUp.dueAt)}</StatusBadge>}
-            {canEdit && <EditCustomerButton startOpen={openEdit} customer={{ id: c.id, name: c.name, email: c.email ?? "", address: c.address ?? "", mobiles: mobiles.map((m) => ({ number: m.number, isWhatsApp: m.isWhatsApp })) }} />}
+            {canEdit && <EditCustomerButton startOpen={openEdit} customer={{ id: c.id, name: c.name, gender: c.gender ?? "", maritalStatus: c.maritalStatus ?? "", email: c.email ?? "", address: c.address ?? "", mobiles: mobiles.map((m) => ({ number: m.number, isWhatsApp: m.isWhatsApp })) }} />}
           </div>
           <p className="text-sm text-muted-foreground">
             {mobiles.map((m) => `${m.number}${m.isWhatsApp ? " (WhatsApp)" : ""}`).join(" · ")}{c.email && ` · ${c.email}`}{c.address && ` · ${c.address}`} · Owner: {owner?.name}

@@ -1,5 +1,5 @@
 // Display labels for leads and calls — safe to import from client components.
-import type { CallOutcome, Gender, LeadSource, LeadStage, LeadStatus } from "@prisma/client";
+import type { CallOutcome, Gender, LeadSource, LeadStage, LeadStatus, MaritalStatus } from "@prisma/client";
 
 export const LEAD_STATUS_LABEL: Record<LeadStatus, string> = {
   Interested: "Interested",
@@ -30,6 +30,7 @@ export const LEAD_SOURCE_LABEL: Record<LeadSource, string> = {
   SocialMedia: "Social media",
 };
 
+export const MARITAL_LABEL: Record<MaritalStatus, string> = { Single: "Single", Married: "Married" };
 export const GENDER_LABEL: Record<Gender, string> = { Female: "Female", Male: "Male", Other: "Other" };
 
 export const OUTCOME_LABEL: Record<CallOutcome, string> = {

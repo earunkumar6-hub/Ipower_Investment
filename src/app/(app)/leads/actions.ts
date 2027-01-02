@@ -2,13 +2,13 @@
 
 import type { Duplicate } from "@/lib/identity";
 
-import { Gender, LeadSource, LeadStatus, Prisma } from "@prisma/client";
+import { Gender, MaritalStatus, LeadSource, LeadStatus, Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { audit, changedOnly } from "@/lib/audit";
 import { fmtDmy, istToday, parseIstDateTime } from "@/lib/dates";
 import { db, type Tx } from "@/lib/db";
-import { GENDER_LABEL, LEAD_SOURCE_LABEL } from "@/lib/lead-labels";
+import { GENDER_LABEL, MARITAL_LABEL, LEAD_SOURCE_LABEL } from "@/lib/lead-labels";
 import { canActOn } from "@/lib/leads";
 import { readMobiles } from "@/lib/mobiles";
 import { nextNumber } from "@/lib/numbering";
@@ -46,6 +46,7 @@ const detailsSchema = z.object({
   lastName: z.string().trim().max(60),
   dob: z.iso.date("Enter the date of birth").refine((d) => d >= "1900-01-01" && new Date(`${d}T00:00:00Z`) < istToday(), "Date of birth must be in the past"),
   gender: z.enum(Gender, "Pick the gender"),
+  maritalStatus: z.union([z.literal(""), z.enum(MaritalStatus)]),
   email: z.union([z.literal(""), z.email("Enter a valid email")]),
   address: z.string().trim().max(300),
   source: z.enum(LeadSource, "Pick the business type"),
@@ -57,7 +58,7 @@ type Details = z.infer<typeof detailsSchema>;
 
 function parseDetails(form: FormData) {
   const parsed = detailsSchema.safeParse({
-    firstName: form.get("firstName") ?? "", lastName: form.get("lastName") ?? "", dob: form.get("dob") ?? "", gender: form.get("gender") || undefined,
+    firstName: form.get("firstName") ?? "", lastName: form.get("lastName") ?? "", dob: form.get("dob") ?? "", gender: form.get("gender") || undefined, maritalStatus: form.get("maritalStatus") ?? "",
     email: form.get("email") ?? "", address: form.get("address") ?? "", source: form.get("source") || undefined, referrerName: form.get("referrerName") ?? "",
     interest: form.get("interest") ?? "", notes: form.get("notes") ?? "",
   });
@@ -71,7 +72,7 @@ function parseDetails(form: FormData) {
 /** Lead columns from the form; the first mobile is the lead's main number. */
 const leadData = (d: Details, numbers: { number: string; isWhatsApp: boolean }[]) => ({
   name: [d.firstName, d.lastName].filter(Boolean).join(" "), firstName: d.firstName, lastName: d.lastName || null,
-  dob: new Date(`${d.dob}T00:00:00Z`), gender: d.gender, email: d.email || null, address: d.address || null,
+  dob: new Date(`${d.dob}T00:00:00Z`), gender: d.gender, maritalStatus: d.maritalStatus || null, email: d.email || null, address: d.address || null,
   source: d.source, referrerName: d.source === "Referral" ? d.referrerName : null, interest: d.interest || null, notes: d.notes || null,
   mobile: numbers[0].number, onWhatsApp: numbers[0].isWhatsApp,
 });
@@ -141,8 +142,8 @@ export async function createLead(_: ActionResult, form: FormData): Promise<Actio
 }
 
 /** What the change log shows for a lead's details. */
-const detailsSnapshot = (l: { name: string; dob: Date | null; gender: Gender | null; email: string | null; address: string | null; source: LeadSource; referrerName: string | null; interest: string | null; notes: string | null }, mobiles: { number: string; isWhatsApp: boolean }[]) => ({
-  name: l.name, dob: l.dob ? fmtDmy(l.dob) : null, gender: l.gender ? GENDER_LABEL[l.gender] : null, mobiles: mobiles.map((m) => `${m.number}${m.isWhatsApp ? " (WhatsApp)" : ""}`).join(", "),
+const detailsSnapshot = (l: { name: string; dob: Date | null; gender: Gender | null; maritalStatus: MaritalStatus | null; email: string | null; address: string | null; source: LeadSource; referrerName: string | null; interest: string | null; notes: string | null }, mobiles: { number: string; isWhatsApp: boolean }[]) => ({
+  name: l.name, dob: l.dob ? fmtDmy(l.dob) : null, gender: l.gender ? GENDER_LABEL[l.gender] : null, maritalStatus: l.maritalStatus ? MARITAL_LABEL[l.maritalStatus] : null, mobiles: mobiles.map((m) => `${m.number}${m.isWhatsApp ? " (WhatsApp)" : ""}`).join(", "),
   email: l.email, address: l.address, businessType: LEAD_SOURCE_LABEL[l.source], referredBy: l.referrerName, interestedProduct: l.interest, notes: l.notes,
 });
 

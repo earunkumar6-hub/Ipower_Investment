@@ -249,12 +249,14 @@ const customerSchema = z.object({
   name: z.string().trim().min(2, "Enter the name").max(80),
   email: z.union([z.literal(""), z.email("Enter a valid email")]),
   address: z.string().trim().max(300),
+  gender: z.enum(["", "Female", "Male", "Other"]),
+  maritalStatus: z.enum(["", "Single", "Married"]),
 });
 
 /** Correct a customer's name, mobiles, email and address. Owner or Admin; the change log keeps the old values. */
 export async function editCustomer(_: ActionResult, form: FormData): Promise<ActionResult> {
   const user = await authorize("Policy.Create");
-  const parsed = customerSchema.safeParse({ customerId: form.get("customerId"), name: form.get("name") ?? "", email: form.get("email") ?? "", address: form.get("address") ?? "" });
+  const parsed = customerSchema.safeParse({ customerId: form.get("customerId"), name: form.get("name") ?? "", email: form.get("email") ?? "", address: form.get("address") ?? "", gender: form.get("gender") ?? "", maritalStatus: form.get("maritalStatus") ?? "" });
   if (!parsed.success) return fail(parsed.error.issues[0].message, { [String(parsed.error.issues[0].path[0])]: parsed.error.issues[0].message });
   const v = parsed.data;
   const m = readMobiles(form);
@@ -281,11 +283,11 @@ export async function editCustomer(_: ActionResult, form: FormData): Promise<Act
     if (other) return editLockMessage(other.holder, other.since);
     const why = await clash(tx);
     if (why) return why;
-    await tx.customer.update({ where: { id: c.id }, data: { name: v.name, email: v.email || null, address: v.address || null, mobile: m.numbers[0].number } });
+    await tx.customer.update({ where: { id: c.id }, data: { name: v.name, gender: v.gender || null, maritalStatus: v.maritalStatus || null, email: v.email || null, address: v.address || null, mobile: m.numbers[0].number } });
     await tx.customerMobile.deleteMany({ where: { customerId: c.id } });
     await tx.customerMobile.createMany({ data: m.numbers.map((n, sort) => ({ tenantId: user.tenantId, customerId: c.id, number: n.number, isWhatsApp: n.isWhatsApp, sort })) });
-    const snap = (x: { name: string; email: string | null; address: string | null }, ms: { number: string; isWhatsApp: boolean }[]) => ({ name: x.name, mobiles: mobilesText(ms), email: x.email, address: x.address });
-    const diff = changedOnly(snap(c, c.mobiles), snap({ name: v.name, email: v.email || null, address: v.address || null }, m.numbers));
+    const snap = (x: { name: string; gender: string | null; maritalStatus: string | null; email: string | null; address: string | null }, ms: { number: string; isWhatsApp: boolean }[]) => ({ name: x.name, gender: x.gender, maritalStatus: x.maritalStatus, mobiles: mobilesText(ms), email: x.email, address: x.address });
+    const diff = changedOnly(snap(c, c.mobiles), snap({ name: v.name, gender: v.gender || null, maritalStatus: v.maritalStatus || null, email: v.email || null, address: v.address || null }, m.numbers));
     if (Object.keys(diff.after).length) await audit(tx, user, { entity: "Customer", entityId: c.id, action: "Updated", summary: `Customer ${v.name} details corrected`, ...diff });
     await releaseEditLock(tx, c.id, user.id);
     return null;
@@ -297,7 +299,7 @@ export async function editCustomer(_: ActionResult, form: FormData): Promise<Act
 }
 
 /** What the Edit details box shows: it holds the ticket, or who has it (and whether the user may take it over). */
-export type EditingDetails = { id: string; name: string; email: string; address: string; mobiles: { number: string; isWhatsApp: boolean }[] };
+export type EditingDetails = { id: string; name: string; gender: string; maritalStatus: string; email: string; address: string; mobiles: { number: string; isWhatsApp: boolean }[] };
 export type EditingState = { ok: true; details: EditingDetails } | { ok: false; error: string; holder?: string; canTakeOver?: boolean };
 
 async function editableCustomer(customerId: string) {
@@ -311,7 +313,7 @@ async function editableCustomer(customerId: string) {
 /** The customer as saved right now: the box opens with this, not with what the page showed when it loaded. */
 async function latestDetails(customerId: string): Promise<EditingDetails> {
   const c = await db.customer.findUniqueOrThrow({ where: { id: customerId }, include: { mobiles: { orderBy: { sort: "asc" } } } });
-  return { id: c.id, name: c.name, email: c.email ?? "", address: c.address ?? "", mobiles: c.mobiles.map((m) => ({ number: m.number, isWhatsApp: m.isWhatsApp })) };
+  return { id: c.id, name: c.name, gender: c.gender ?? "", maritalStatus: c.maritalStatus ?? "", email: c.email ?? "", address: c.address ?? "", mobiles: c.mobiles.map((m) => ({ number: m.number, isWhatsApp: m.isWhatsApp })) };
 }
 
 /** Edit details opened (and every minute while it stays open): take or renew the 5-minute "editing" ticket. */

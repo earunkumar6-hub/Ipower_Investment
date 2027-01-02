@@ -169,6 +169,11 @@ enum Gender {
   Other
 }
 
+enum MaritalStatus {
+  Single
+  Married
+}
+
 model Lead {
   id                  String     @id @default(cuid())
   tenantId            String
@@ -177,6 +182,7 @@ model Lead {
   firstName           String
   lastName            String?
   gender              Gender? // required for new leads; older leads may not have it
+  maritalStatus       MaritalStatus?
   mobile              String // first number; all numbers are in `mobiles`
   email               String?
   dob                 DateTime?  @db.Date
@@ -420,6 +426,8 @@ model Customer {
   cifNo        String    @default(dbgenerated("next_cif_no()")) // CIF-000124: one customer ID per person
   photoPath    String? // storage/photos/<id>.<ext>
   name         String
+  gender       Gender? // for "Mr." / "Mrs." / "Miss" on receipts; from the lead at onboarding, else Edit details
+  maritalStatus MaritalStatus? // women only matter: Married = "Mrs.", Single = "Miss"
   mobile       String
   email        String?
   address      String?

@@ -174,18 +174,25 @@ export async function issuePolicy(_: ActionResult, form: FormData): Promise<Acti
 
       // One person, many policies: reuse the customer by id, else by any of their mobile numbers.
       const lead = p.quotation?.leadId ? await tx.lead.findUnique({ where: { id: p.quotation.leadId }, include: { mobiles: { orderBy: { sort: "asc" } } } }) : null;
+      // Gender is taken on the lead; it follows the person onto the customer record (not onto a differently named relative).
+      const sameAsLead = !!lead && lead.name.trim().toLowerCase() === p.customerName.trim().toLowerCase();
+      const gender = sameAsLead ? lead.gender : null, maritalStatus = sameAsLead ? lead.maritalStatus : null;
       const customer =
         (p.customerId && (await tx.customer.findFirst({ where: { id: p.customerId, tenantId: user.tenantId } }))) ||
         (await tx.customer.findFirst({ where: { tenantId: user.tenantId, mobiles: { some: { number: p.mobile } } } })) ||
         (await tx.customer.create({
           data: {
-            tenantId: user.tenantId, name: p.customerName, mobile: p.mobile, ownerId: p.ownerId, email: lead?.email, address: lead?.address,
+            tenantId: user.tenantId, name: p.customerName, gender, maritalStatus, mobile: p.mobile, ownerId: p.ownerId, email: lead?.email, address: lead?.address,
             mobiles: {
               create: (lead?.mobiles.length ? lead.mobiles : [{ number: p.mobile, isWhatsApp: false }])
                 .map((m, sort) => ({ tenantId: user.tenantId, number: m.number, isWhatsApp: m.isWhatsApp, sort })),
             },
           },
         }));
+      // An existing customer record gets whatever it still lacks.
+      if (customer.name.trim().toLowerCase() === p.customerName.trim().toLowerCase() && ((gender && !customer.gender) || (maritalStatus && !customer.maritalStatus))) {
+        await tx.customer.update({ where: { id: customer.id }, data: { gender: customer.gender ?? gender, maritalStatus: customer.maritalStatus ?? maritalStatus } });
+      }
       // Joint account: the second holder is the customer picked, else the customer with that mobile, else a new one.
       let secondHolderId: string | null = null;
       if (p.jointAccount) {

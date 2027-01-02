@@ -1,10 +1,12 @@
 import { fmtDate, fmtTime, istDate } from "@/lib/dates";
+import { monthLabel } from "@/lib/lists";
 import { db } from "@/lib/db";
 import { canWorkOn } from "@/lib/leads";
 import { fmtINR } from "@/lib/money";
 import { denominationText, modeText } from "@/lib/payment-options";
 import { esc, htmlToPdf, PDF_STYLE, pdfHeader } from "@/lib/pdf";
 import { hasPermission, seesAllRecords } from "@/lib/permissions";
+import { salutedName } from "@/lib/salutation";
 import { getSessionUser } from "@/lib/session";
 
 // Customer copy: never shows commission.
@@ -24,6 +26,10 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
     db.user.findUnique({ where: { id: r.createdById }, select: { name: true } }),
   ]);
   const cash = denominationText(r.denominations);
+  // The month(s) this money is due for: the bill it paid, else the owner-paid slips it closed.
+  const due = r.renewalItemId ? await db.renewalItem.findUnique({ where: { id: r.renewalItemId }, select: { dueDate: true } }) : null;
+  const slips = due ? [] : await db.ownerPaidSlip.findMany({ where: { closedByReceiptId: r.id }, select: { month: true }, orderBy: { month: "asc" } });
+  const dueMonth = (due ? [due.dueDate] : slips.map((s) => s.month)).map(monthLabel).join(", ");
   const forText = r.policy ? `${r.policy.partner} ${r.policy.productName} · ${r.policy.policyNumber}` : r.notes ?? "";
 
   const html = `<!doctype html><html><head><meta charset="utf-8"><style>${PDF_STYLE}
@@ -32,8 +38,9 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
     ${pdfHeader(tenant.name, `<h1>Receipt</h1><div>${esc(r.receiptNo)}</div>`)}
     ${r.status === "Cancelled" ? `<p class="stamp">CANCELLED</p>` : ""}
     <table>
-      <tr><th style="width:30%">Received from</th><td>${esc(r.customer.name)} · ${esc(r.customer.mobile)}</td></tr>
+      <tr><th style="width:30%">Received from</th><td>${esc(salutedName(r.customer.name, r.customer.gender, r.customer.maritalStatus))} · ${esc(r.customer.mobile)}</td></tr>
       <tr><th>Towards</th><td>${esc(forText)}${r.ownerPaid ? " (instalment paid earlier at the post office)" : ""}</td></tr>
+      ${dueMonth ? `<tr><th>Due month</th><td>${esc(dueMonth)}</td></tr>` : ""}
       <tr><th>Amount</th><td><b>${esc(fmtINR(r.amount))}</b></td></tr>
       <tr><th>Mode</th><td>${esc(modeText(r))}</td></tr>
       ${cash ? `<tr><th>Cash denomination</th><td>${esc(cash)}</td></tr>` : ""}
